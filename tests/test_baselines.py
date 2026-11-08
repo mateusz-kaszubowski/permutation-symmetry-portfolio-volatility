@@ -39,6 +39,21 @@ def test_ewma_forecast_is_quadratic_form(rng):
     assert np.allclose(bl.ewma_forecast(S, p, t), ref)
 
 
+def test_ewma_opt_forecast_picks_decay_and_is_causal(rng):
+    rp = rng.standard_normal(1500) * np.repeat(rng.uniform(0.5, 2.0, 15), 100) * 0.01
+    fit, t = np.arange(30, 1000), np.array([1100, 1200, 1490])
+    f, lam = bl.ewma_opt_forecast(rp, fit, t, 5)
+    assert lam in bl.EWMA_GRID and np.all(f > 0)
+    rp2 = rp.copy()
+    rp2[1201:] = 0.0  # returns after an origin do not change its forecast
+    f2, lam2 = bl.ewma_opt_forecast(rp2, fit, t, 5)
+    assert lam2 == lam and np.allclose(f[:2], f2[:2])
+    v = np.mean(rp[:22] ** 2)
+    for x in rp[: t[0] + 1]:
+        v = lam * v + (1 - lam) * x ** 2
+    assert np.isclose(f[0], v)
+
+
 def test_har_design_columns(rng):
     rp = rng.standard_normal(60)
     Z = bl.har_design(rp, np.array([40]))

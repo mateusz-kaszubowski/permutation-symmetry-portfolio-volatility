@@ -5,7 +5,7 @@ K6: Linear without one group of features (Linear-noasset, -noeuler, -nopairs, -n
     backcasts only (Linear-portonly).
 K7: capacity-matched pairs: MLP-small (MLP with hidden (16, 16), about the size of Deep Sets) and DeepSets-L (Deep Sets
     with d = 400, about the size of the MLP); all other settings as tuned.
-Main design, h = 1, 5, 22, seeds 0-2, every test year.
+Main design, h = 1, 5, 22, seeds 0-4, every test year.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/42_ties_ablation_size.py ties ablation size
 Resumable: finished (tag, seed) pairs are skipped.
@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 
@@ -25,7 +26,7 @@ if __name__ == "__main__":
     hp = load_tuned_hp()
     for e in todo:
         for h in (5, 1, 22):
-            for seed in (0, 1, 2):
+            for seed in SEEDS:
                 if e == "ties":
                     ex.run_nn("MLP-tsort", h, [seed], hp=hp["MLP-sorted"], tag="MLP-tsort")
                 elif e == "ablation":

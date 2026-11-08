@@ -1,8 +1,7 @@
 """Tests of the linear model and ten seeds that are not covered by 15_hypotheses.py.
 
-C1, C3: symmetric network vs the Linear (C1) and GBM (C3) benchmarks, in-range, h = 1, 5, 22 (Holm over the five networks within each
-     (h, benchmark)).
-K1:  H1, B3 and B4 at h = 1 with ensembles of ten seeds (seeds 0-2 of the main runs plus seeds 3-9 of K1, stored under
+C1, C3: symmetric network vs the Linear (C1) and GBM (C3) benchmarks, in-range, h = 1, 5, 22 (Holm over the hypothesis (scripts/60_holm_families.py); the Holm correction over each hypothesis is applied by scripts/60_holm_families.py).
+K1:  H1, B3 and B4 at h = 1 with ensembles of ten seeds (seeds 0-4 of the main runs plus seeds 5-9 of K1, stored under
      the same tags); stock universe and the 54-stock subsample.
 (K2: 15_hypotheses.py --suffix=-RF.)
 
@@ -43,7 +42,7 @@ if __name__ == "__main__":
             continue
         R = load_run("main", h, seeds=None)
         y = R["y"]
-        F = load_run("main", h, seeds=[0, 1, 2])["F"]  # main analysis: seeds 0-2 only
+        F = load_run("main", h)["F"]  # main analysis: seeds 0-4 only
         ci = hyp.cols_of(group_index(R["ports"]), "in-range")
         if UNIVERSE_NAME != "stocks54":
             for bench in ("Linear", "GBM"):
@@ -51,7 +50,7 @@ if __name__ == "__main__":
                     fam = [compare(qlike(y, F[a]), qlike(y, F[bench]), ci, h, hypothesis="C1" if bench == "Linear" else "C3", h=h, block="in-range",
                                    model=a, benchmark=bench) for a in SYM if a in F]
                     rows += hyp.family(fam)
-        if h == 1 and any(max(runs) >= 3 for runs in R["F_seed"].values()):
+        if h == 1 and any(max(runs) >= 9 for runs in R["F_seed"].values()):  # ten seeds stored
             E = {}
             for m in set(SYM) | set(CP.values()) | {"MLP-TTA", "GRU-TTA"}:
                 if m in R["F_seed"]:

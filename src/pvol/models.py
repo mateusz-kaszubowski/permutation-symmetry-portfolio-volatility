@@ -15,6 +15,7 @@ Symmetry classes (w.r.t. a joint permutation of the assets in a portfolio):
   DeepSets  invariant: rho(pool_i phi(x_i))  (Zaheer et al., 2017)
   PENet     equivariant layers with correlation-gated pairwise messages + invariant pooling
   SetTransformer  self-attention with correlation-biased logits + PMA pooling (Lee et al., 2019)
+  SetTransformerPos  the Set Transformer with a learned slot embedding: same architecture, not invariant
   SetGRU    shared per-asset GRU encoder + equivariant layers + invariant pooling (symmetric counterpart of GRU)
   EQCov     equivariant covariance model: Sigma_hat = D R_hat D, forecast = w' Sigma_hat w
   VolCorr   per-asset volatility network with the EWMA correlation, forecast = w' D R_ewma D w (K15)
@@ -265,6 +266,25 @@ class SetTransformer(nn.Module):
         return inp["base"] + self.rho(z).squeeze(-1)
 
 
+class SetTransformerPos(SetTransformer):
+    """Set Transformer with a learned embedding of the input slot added to every asset: the same architecture
+    without the symmetry (not invariant; at most n_slots assets)."""
+
+    def __init__(self, n_slots=20, **kw):
+        super().__init__(**kw)
+        self.n_slots = n_slots
+        self.pos = nn.Embedding(n_slots, self.emb.out_features)
+        nn.init.normal_(self.pos.weight, std=0.02)
+
+    def forward(self, inp):
+        x = self.emb(node_inputs(inp))
+        x = x + self.pos.weight[: x.shape[1]][None]
+        for blk in self.blocks:
+            x = blk(x, inp["pair"])
+        z = torch.cat([self.pma(x), invariant_pools(x, inp), inp["g"]], -1)
+        return inp["base"] + self.rho(z).squeeze(-1)
+
+
 class SetGRU(nn.Module):
     """Symmetric counterpart of GRUConcat (same information set).
 
@@ -405,9 +425,10 @@ MODELS = {
     "DeepSetsP": DeepSetsP,
     "PENet": PENet,
     "SetTransformer": SetTransformer,
+    "SetTransformerPos": SetTransformerPos,
     "SetGRU": SetGRU,
     "EQCov": EQCov,
     "VolCorr": VolCorr,
 }
-SLOT_MODELS = {"MLP", "MLP-sorted", "MLP-idsort", "MLP-tsort", "GRU"}  # cannot score portfolios larger than n_slots
+SLOT_MODELS = {"MLP", "MLP-sorted", "MLP-idsort", "MLP-tsort", "GRU", "SetTransformerPos"}  # cannot score portfolios larger than n_slots
 SEQ_MODELS = {"GRU", "SetGRU"}  # need the last 22 days of asset features (x_seq)

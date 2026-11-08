@@ -8,24 +8,25 @@ import pandas as pd
 from arch.bootstrap import MCS
 from scipy import stats
 
-from .config import RESULTS
+from .config import RESULTS, SEEDS
 from .portfolios import load
 
 # HAR-WLS, LogHAR-X, HEAVY and PCA-F: range-based and factor benchmarks (scripts/26_range_benchmarks.py)
-CLASSICAL = ["HIST", "EWMA", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "LW", "EWMANLS", "DCCNL",
+CLASSICAL = ["HIST", "EWMA", "EWMA-opt", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "LW", "EWMANLS", "DCCNL",
              "PCA-F"]
 # Linear and GBM: learned benchmarks on the information of the networks
-NEURAL = ["PortMLP", "Linear", "GBM", "MLP", "MLP-sorted", "GRU", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
+NEURAL = ["PortMLP", "Linear", "GBM", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
+          "SetGRU", "EQCov"]
 # MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios), see scripts/41_sorted_ties.py
 INVARIANT = {"PortMLP", "Linear", "GBM", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
 Y_FLOOR = 1e-12
 
 
 # loading
-def load_run(exp, h, seeds=(0, 1, 2)):
+def load_run(exp, h, seeds=SEEDS):
     """Targets, origins, portfolios and forecasts (variance units). NN forecasts: per seed and seed-ensemble.
 
-    seeds: the seeds to load, by default the seeds 0-2 of the main analysis (K1 stores seeds 3-9 of
+    seeds: the seeds to load, by default the five seeds of every ensemble (K1 stores seeds 5-9 of
     the stock universe under the same tags); None loads every seed on disk."""
     d = RESULTS / exp / f"h{h}"
     y = np.load(d / "targets.npy")
@@ -72,9 +73,32 @@ def daily_loss(L, cols):
     return np.nanmean(L[:, cols], axis=1)
 
 
-# Diebold-Mariano (HLN-corrected, NW HAC)
-def dm_test(d, h):
-    """Two-sided DM test of E[d]=0 for loss differential series d; returns (stat, p-value).
+# Diebold-Mariano tests of equal accuracy on a daily loss differential series
+def ewc_df(T):
+    """Degrees of freedom of the fixed-smoothing test: the number of cosine projections, floor(0.4 T^(2/3))."""
+    return int(np.floor(0.4 * T ** (2 / 3)))
+
+
+def dm_test(d, h=None):
+    """Two-sided Diebold-Mariano test of E[d]=0 with a fixed-smoothing (EWC) long-run variance: nu = floor(0.4 T^(2/3))
+    cosine projections and a t distribution with nu degrees of freedom (Lazarus, Lewis, Stock and Watson 2018). Its size
+    is close to nominal also for the autocorrelated differentials of overlapping h-day targets, so the same test is used
+    at every horizon (h is accepted for symmetry with dm_test_nw). Returns (stat, p-value); the standard error of the
+    mean differential is mean / stat."""
+    d = np.asarray(d, dtype=np.float64)
+    d = d[np.isfinite(d)]
+    T = len(d)
+    nu = ewc_df(T)
+    t = np.arange(1, T + 1)
+    cos = np.cos(np.pi * np.arange(1, nu + 1)[:, None] * (t[None, :] - 0.5) / T)
+    lam = np.sqrt(2 / T) * cos @ (d - d.mean())
+    stat = np.sqrt(T) * d.mean() / np.sqrt(np.mean(lam ** 2))
+    return stat, 2 * stats.t.sf(abs(stat), df=nu)
+
+
+def dm_test_nw(d, h):
+    """Two-sided DM test of E[d]=0 with a Newey-West long-run variance and the HLN correction (alternative test);
+    returns (stat, p-value).
 
     Long-run variance: Newey-West, Bartlett kernel, lag = max(h, floor(4 (T/100)^(2/9))) to cover the MA(h-1)
     structure of overlapping multi-day targets. Harvey, Leybourne and Newbold (1997) small-sample correction.
@@ -92,20 +116,6 @@ def dm_test(d, h):
     stat *= hln
     p = 2 * stats.t.sf(abs(stat), df=T - 1)
     return stat, p
-
-
-def dm_test_ewc(d):
-    """Two-sided DM test with fixed-smoothing (EWC) long-run variance: nu = floor(0.4 T^(2/3)) cosine projections,
-    t distribution with nu degrees of freedom (Lazarus, Lewis, Stock and Watson 2018); returns (stat, p-value)."""
-    d = np.asarray(d, dtype=np.float64)
-    d = d[np.isfinite(d)]
-    T = len(d)
-    nu = int(np.floor(0.4 * T ** (2 / 3)))
-    t = np.arange(1, T + 1)
-    cos = np.cos(np.pi * np.arange(1, nu + 1)[:, None] * (t[None, :] - 0.5) / T)
-    lam = np.sqrt(2 / T) * cos @ (d - d.mean())
-    stat = np.sqrt(T) * d.mean() / np.sqrt(np.mean(lam ** 2))
-    return stat, 2 * stats.t.sf(abs(stat), df=nu)
 
 
 # Model Confidence Set (Hansen, Lunde, Nason 2011)

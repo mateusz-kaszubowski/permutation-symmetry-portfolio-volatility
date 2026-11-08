@@ -4,7 +4,7 @@
 # (see README.md for the steps that are recomputed in full). Tables and figures are written to paper/tables and paper/figures.
 set -eo pipefail
 cd "$(dirname "$0")/.."
-PY=${PY:-.venv/Scripts/python}
+PY=${PY:-$([ -x .venv/Scripts/python ] && echo .venv/Scripts/python || echo .venv/bin/python)}  # Windows or Linux/macOS layout of the venv
 mkdir -p logs results/{main,heldout}/tables results_stocks/{main,heldout}/tables results_stocks54/main/tables
 
 universe() {  # $1 = etf | stocks, $2 = horizons of the held-out-assets experiment, $3 = parts of 25_linear_seeds_refit.py
@@ -21,9 +21,10 @@ universe() {  # $1 = etf | stocks, $2 = horizons of the held-out-assets experime
     fi
     $PY scripts/04_baselines.py
     $PY scripts/04c_shrinkage.py
-    $PY scripts/26_range_benchmarks.py
+    $PY scripts/26_range_benchmarks.py main heldout
     $PY scripts/27_gbm.py
     $PY scripts/05_train.py --exp main
+    $PY scripts/59_symmetry_ablation.py main pool
     $PY scripts/05_train.py --exp heldout --h $2
     $PY scripts/08_ablation_datasize.py
     $PY scripts/13_minvar.py
@@ -72,6 +73,7 @@ cp results/tuning/best_hp.json results_stocks54/tuning/
 $PY scripts/04_baselines.py main
 $PY scripts/23_routes_to_invariance.py subsample
 $PY scripts/25_linear_seeds_refit.py seeds
+$PY scripts/06_evaluate.py main
 $PY scripts/24_routes_tests.py
 $PY scripts/29_linear_tests.py
 unset PVOL_UNIVERSE
@@ -119,7 +121,13 @@ for u in etf stocks; do
     PVOL_UNIVERSE=$u $PY scripts/57_volcorr_tests.py
     PVOL_UNIVERSE=$u $PY scripts/58_voltarget_costs.py
 done
-# precision of every comparison and global multiplicity over all families
+# K17/K18 (samples of assets) and the diagnostic of positions with zero weight
+for u in etf stocks; do
+    PVOL_UNIVERSE=$u $PY scripts/61_sample_checks.py
+    PVOL_UNIVERSE=$u $PY scripts/63_zero_weights.py
+done
+# Holm correction over each hypothesis (both universes), then precision of every comparison and global multiplicity
+$PY scripts/60_holm_families.py
 $PY scripts/32_precision_multiplicity.py
 
 # tables and figures for both universes

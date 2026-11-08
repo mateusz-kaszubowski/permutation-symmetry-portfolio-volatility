@@ -48,7 +48,7 @@ def test_invariant_models(panel, name):
     assert torch.allclose(a, b, atol=1e-4, rtol=1e-5), (a - b).abs().max()
 
 
-@pytest.mark.parametrize("name", ["MLP", "GRU"])
+@pytest.mark.parametrize("name", ["MLP", "GRU", "SetTransformerPos"])
 def test_noninvariant_models_change(panel, name):
     p, split = panel
     torch.manual_seed(0)

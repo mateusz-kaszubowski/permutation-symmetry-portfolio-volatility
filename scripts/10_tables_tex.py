@@ -13,9 +13,10 @@ from pvol.evaluate import CLASSICAL, NEURAL  # noqa: E402
 
 OUT = ROOT / "paper" / "tables"
 LAB = {"SetTransformer": "Set Transformer", "DeepSets": "Deep Sets", "EQCov": "EQ-Cov", "PENet": "PE-Net",
-       "SetGRU": "Set-GRU", "HARX": "HAR-X", "GJR": "GJR-GARCH",
+       "SetGRU": "Set-GRU", "SetTransformerPos": "Set Transf.\\ + pos.", "HARX": "HAR-X", "GJR": "GJR-GARCH",
        "EWMANLS": "EWMA-NLS", "DCCNL": "DCC-NL"}
-SYM = {"PortMLP": "agg.", "Linear": "pool.", "GBM": "pool.", "MLP": "--", "MLP-sorted": "canon.", "GRU": "--", "DeepSets": "arch.", "PENet": "arch.",
+SYM = {"PortMLP": "agg.", "Linear": "pool.", "GBM": "pool.", "MLP": "--", "MLP-sorted": "canon.", "GRU": "--",
+       "SetTransformerPos": "--", "DeepSets": "arch.", "PENet": "arch.",
        "SetTransformer": "arch.", "SetGRU": "arch.", "EQCov": "arch."}
 BLOCKS = [("in-range", "In-range"), ("larger-N", "Larger $N$"), ("long-short", "Long--short"), ("structured", "Structured")]
 
@@ -37,7 +38,8 @@ def qlike_cells(root, exp="main", tmax=False):
             continue
         d, mcs_p = pd.read_csv(f), pd.read_csv(t)
         tm = root / exp / "tables" / "mcs_tmax.csv"
-        tm = pd.read_csv(tm).query("h == @h") if tmax and tm.exists() else pd.DataFrame(columns=["block", "model"])
+        tm = (pd.read_csv(tm).query("h == @h and statistic == 'max'") if tmax and tm.exists()
+              else pd.DataFrame(columns=["block", "model"]))
         for b, _ in BLOCKS:
             db = d[d.block == b].set_index("model")
             if db.empty:
@@ -61,9 +63,9 @@ MAIN_NOTE = ("Bold: best model in the column. $^\\dagger$: member of the 90\\% M
              "Neural forecasts are seed ensembles.")
 
 
-# main text: the strongest classical models, the invariant linear model and the networks (all models: supplement)
-MAIN_MODELS = ["EWMA", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GJR", "DCC", "PCA-F",
-               "Linear", "MLP", "MLP-sorted", "GRU", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
+# main text: every classical model, the invariant linear model and the networks (with PortMLP and GBM: supplement)
+MAIN_MODELS = CLASSICAL + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
+                           "SetTransformer", "SetGRU", "EQCov"]
 
 
 def main_table(exp="main", full=False):
@@ -136,10 +138,10 @@ def perm_table_both(exp="main"):
     models = [m for m in NEURAL + ["MLP-TTA", "GRU-TTA"]
               if any((u, m, h) in vals for u, _ in UNIVERSES for h in HORIZONS)
               and any(vals.get((u, m, h), (0, 0))[1] > 1e-4 for u, _ in UNIVERSES for h in HORIZONS)]
-    L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{5pt}",
+    L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
          "\\caption{Permutation consistency: range of the log-variance forecast of the same 100 ten-asset portfolios "
          "listed in five orders, median (A) and 99th percentile (B); a range $r$ means that the largest forecast exceeds "
-         "the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts averaged over eight random orderings (B3). Invariant "
+         "the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts averaged over eight random orderings (B3); ST + pos.: the Set Transformer with positions. Invariant "
          "models (range $<10^{-6}$) are not shown.}"
          "\\label{tab:perm}",
          "\\begin{tabular}{lrrrrrr}\\toprule",
@@ -150,7 +152,7 @@ def perm_table_both(exp="main"):
         L += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\emph{{{title}}}}}\\\\"]
         for m in models:
             cells = [f"{vals[(u, m, h)][k]:.3f}" if (u, m, h) in vals else "--" for u, _ in UNIVERSES for h in HORIZONS]
-            L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
+            L.append(f"\\quad {'ST + pos.' if m == 'SetTransformerPos' else lab(m)} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
     (OUT / "perm_main.tex").write_text("\n".join(L), encoding="utf-8")
 
@@ -182,6 +184,47 @@ def var_table_both(exp="main"):
         L.append(f"{lab(m)} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
     (OUT / "var_main.tex").write_text("\n".join(L), encoding="utf-8")
+
+
+DECISION_MODELS = ["EWMA", "GJR", "HEAVY", "Linear", "DeepSets", "PENet", "SetTransformer", "EQCov"]
+REFIT = {"GJR", "HEAVY"}  # univariate models estimated anew for every new portfolio
+CPU_TIMED = {"EWMA", "GJR", "HEAVY"}  # classical models timed on the CPU
+
+
+def decision_table(exp="main"):
+    """Main text: accuracy, volatility targeting, value-at-risk and cost of the candidate models, both universes."""
+    L = ["\\begin{table*}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
+         "\\caption{Candidate models for a risk system, in-range portfolios. QLIKE relative to EWMA; targeting: root mean "
+         "squared monthly log deviation of realized from target volatility (10\\% per year, leverage at most 2, $h=1$); "
+         "turnover: units of exposure traded per year; break-even: cost per unit traded (basis points) at which the "
+         "net Sharpe ratio equals that of EWMA (`--': below EWMA before costs); VaR: hit rate of the one-day 1\\% VaR "
+         "with filtered historical simulation (per cent); time: milliseconds per 1,000 new ten-asset portfolios (networks "
+         "and Linear on an RTX 3060 Ti GPU; the classical models on one CPU core, including the estimation that each new "
+         "portfolio needs); parameters of one network. All models are invariant "
+         "to the order of the constituents.}\\label{tab:decision}",
+         "\\begin{tabular}{lrrrrrrrrrr}\\toprule",
+         "Model & $h=1$ & $h=5$ & $h=22$ & Targeting & Turnover & Break-even & VaR & Time & Param. & New portfolio\\\\"]
+    for u, root in UNIVERSES:
+        t = root / exp / "tables"
+        loss = {h: pd.read_csv(t / f"losses_h{h}.csv").query("block == 'in-range'").set_index("model").qlike_rel_ewma
+                for h in HORIZONS}
+        vt = pd.read_csv(t / "voltarget_costs.csv").query("h == 1 and band == 0 and cost_bp == 10").set_index("model")
+        var = pd.read_csv(t / "var_t_fhs.csv").query("kind == 'FHS' and alpha == 0.01").set_index("model")
+        cc = pd.read_csv(t / "compute_cost.csv").set_index("model")
+        L += ["\\midrule", f"\\multicolumn{{11}}{{l}}{{\\emph{{{u}}}}}\\\\"]
+        for m in DECISION_MODELS:
+            f = lambda v, k=3: "--" if pd.isna(v) else f"{v:.{k}f}"  # noqa: E731
+            ms = cc.ms_10_cpu.get(m, np.nan) if "ms_10_cpu" in cc.columns and m in CPU_TIMED else cc.ms_10.get(m, np.nan)
+            be = vt.break_even_bp.get(m, np.nan) if m != "EWMA" else np.nan
+            cells = [f(loss[h].get(m, np.nan)) for h in HORIZONS] + [
+                f(vt.rmse_log_monthly.get(m, np.nan)), f(vt.turnover_per_year.get(m, np.nan), 1),
+                ("$\\infty$" if np.isinf(be) else f(be, 1)) if m != "EWMA" else "",
+                f(100 * var.hit_rate.get(m, np.nan), 2), "--" if pd.isna(ms) else f"{ms:,.0f}",
+                f"{int(cc.params[m]):,}" if m in cc.index and "params" in cc.columns and pd.notna(cc.params.get(m)) else "--",
+                "re-estimate" if m in REFIT else "forecast"]
+            L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
+    L += ["\\bottomrule\\end{tabular}", "\\end{table*}"]
+    (OUT / "decision.tex").write_text("\n".join(L), encoding="utf-8")
 
 
 def universe_table(root, name, caption, label, place="t", size="small"):
@@ -217,4 +260,5 @@ if __name__ == "__main__":
     main_table()
     blocks_table()
     perm_table_both()
+    decision_table()
     print("tables written to", OUT)

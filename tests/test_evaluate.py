@@ -41,45 +41,47 @@ def test_group_index_and_daily_loss():
     assert np.allclose(ev.daily_loss(L, g["A"]), [1.0, 3.0])
 
 
-def test_dm_test_size_and_power(rng):
-    p0 = [ev.dm_test(rng.standard_normal(500), 1)[1] for _ in range(300)]
+def test_dm_test_nw_size_and_power(rng):
+    p0 = [ev.dm_test_nw(rng.standard_normal(500), 1)[1] for _ in range(300)]
     assert 0.02 < np.mean(np.array(p0) < 0.05) < 0.10  # close to nominal size
-    stat, p = ev.dm_test(rng.standard_normal(500) - 0.5, 1)
+    stat, p = ev.dm_test_nw(rng.standard_normal(500) - 0.5, 1)
     assert stat < 0 and p < 1e-6
 
 
-def test_dm_test_matches_t_test_without_autocorrelation(rng):
-    """With h = 1 and no lags beyond the minimum the statistic is close to the one-sample t statistic."""
+@pytest.mark.parametrize("test", ["dm_test", "dm_test_nw"])
+def test_dm_tests_match_t_test_without_autocorrelation(test, rng):
+    """Without autocorrelation both statistics are close to the one-sample t statistic."""
     d = rng.standard_normal(2000) + 0.1
-    stat, _ = ev.dm_test(d, 1)
+    stat, _ = getattr(ev, test)(d, 1)
     t = stats.ttest_1samp(d, 0).statistic
     assert abs(stat - t) / abs(t) < 0.1
 
 
-def test_dm_test_drops_nonfinite(rng):
+@pytest.mark.parametrize("test", ["dm_test", "dm_test_nw"])
+def test_dm_tests_drop_nonfinite(test, rng):
     d = rng.standard_normal(300)
-    a = ev.dm_test(d, 5)
-    b = ev.dm_test(np.concatenate([d, [np.nan, np.inf]]), 5)
+    a = getattr(ev, test)(d, 5)
+    b = getattr(ev, test)(np.concatenate([d, [np.nan, np.inf]]), 5)
     assert np.allclose(a, b)
 
 
-def test_dm_test_ewc_size_and_power(rng):
+def test_dm_test_size_and_power(rng):
     rej = []
     for _ in range(200):
         e = rng.standard_normal(1022)
-        rej.append(ev.dm_test_ewc(np.convolve(e, np.ones(22), "valid"))[1] < 0.05)  # MA(21), as for h = 22
+        rej.append(ev.dm_test(np.convolve(e, np.ones(22), "valid"))[1] < 0.05)  # MA(21), as for h = 22
     assert np.mean(rej) < 0.09
-    stat, p = ev.dm_test_ewc(np.concatenate([rng.standard_normal(500) - 0.5, [np.nan]]))
+    stat, p = ev.dm_test(np.concatenate([rng.standard_normal(500) - 0.5, [np.nan]]))
     assert stat < 0 and p < 1e-6
 
 
-def test_dm_test_overlapping_targets(rng):
+def test_dm_test_nw_overlapping_targets(rng):
     """MA(h-1) differentials: the HAC variance keeps the size near nominal."""
     rej = []
     for _ in range(200):
         e = rng.standard_normal(1004)
         d = np.convolve(e, np.ones(5), "valid")
-        rej.append(ev.dm_test(d, 5)[1] < 0.05)
+        rej.append(ev.dm_test_nw(d, 5)[1] < 0.05)
     assert np.mean(rej) < 0.12
 
 
@@ -156,11 +158,11 @@ def test_load_run(tmp_path, monkeypatch):
 def test_model_lists_consistent():
     assert ev.INVARIANT <= set(ev.NEURAL)
     assert not set(ev.CLASSICAL) & set(ev.NEURAL)
-    assert {"MLP", "GRU"} == set(ev.NEURAL) - ev.INVARIANT
+    assert {"MLP", "GRU", "SetTransformerPos"} == set(ev.NEURAL) - ev.INVARIANT
 
 
 @pytest.mark.parametrize("h", [1, 5, 22])
-def test_dm_lag_grows_with_h(h, rng):
+def test_dm_nw_lag_grows_with_h(h, rng):
     d = rng.standard_normal(1500)
-    stat, p = ev.dm_test(d, h)
+    stat, p = ev.dm_test_nw(d, h)
     assert np.isfinite(stat) and 0 <= p <= 1

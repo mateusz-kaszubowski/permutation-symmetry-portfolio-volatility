@@ -35,6 +35,27 @@ def ewma_forecast(S_ewma, p, t_idx):
     return np.einsum("i,tij,j->t", w, Ssub, w)
 
 
+EWMA_GRID = np.round(np.arange(0.900, 0.9951, 0.005), 3)
+
+
+def ewma_opt_forecast(rp, fit_idx, t_idx, h, grid=EWMA_GRID, init=22):
+    """EWMA of the squared portfolio returns, v_t = lam v_{t-1} + (1 - lam) r_t^2 (started at the mean of the first init
+    squared returns), with lam chosen from grid by the mean QLIKE of the h-day targets on the origins fit_idx (training
+    window); flat forecast over the horizon. Returns (forecasts at t_idx, chosen lam)."""
+    from scipy.signal import lfilter
+    r2 = rp ** 2
+    c = np.concatenate([[0.0], np.cumsum(r2)])
+    y = np.maximum((c[fit_idx + 1 + h] - c[fit_idx + 1]) / h, 1e-12)
+    best, best_loss, best_v = None, np.inf, None
+    for lam in grid:
+        v = lfilter([1 - lam], [1, -lam], r2, zi=[lam * r2[:init].mean()])[0]
+        ratio = y / np.maximum(v[fit_idx], 1e-12)
+        loss = np.mean(ratio - np.log(ratio) - 1)
+        if loss < best_loss:
+            best, best_loss, best_v = lam, loss, v
+    return best_v[t_idx], best
+
+
 # HAR (Corsi, 2009) on the portfolio series
 def har_design(rp, t_idx):
     c = np.concatenate([[0.0], np.cumsum(rp**2)])

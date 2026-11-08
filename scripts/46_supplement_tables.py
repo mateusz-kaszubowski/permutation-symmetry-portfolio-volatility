@@ -33,7 +33,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "--params":  # child process: parameter 
                       for tag, (m, extra) in SIZE_SETTINGS.items()}))
     sys.exit()
 
-from pvol.evaluate import dm_test  # noqa: E402
+from pvol.evaluate import dm_test, ewc_df  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("hyp", ROOT / "scripts" / "15_hypotheses.py")
 hyp = importlib.util.module_from_spec(_spec)
@@ -47,6 +47,7 @@ OUT = ROOT / "paper" / "supplement" / "tables"
 HS = (1, 5, 22)
 NAME = {"DeepSets": "Deep Sets", "DeepSets-L": "Deep Sets, $d=400$", "MLP-small": "MLP, $(16,16)$", "PENet": "PE-Net",
         "SetTransformer": "Set Transformer", "SetGRU": "Set-GRU", "EQCov": "EQ-Cov", "PortMLP": "PortMLP",
+        "SetTransformerPos": "Set Transformer + pos.",
         "EWMANLS": "EWMA-NLS", "LW": "LW", "GJR": "GJR-GARCH", "Linear-noasset": "without element features",
         "Linear-noeuler": "without Euler contributions", "Linear-nopairs": "without correlation features",
         "Linear-noport": "without portfolio-level features", "Linear-portonly": "portfolio-level features only"}
@@ -77,7 +78,7 @@ def tests(root):
     T = d.h.map({h: len(np.load(root / "main" / f"h{h}" / "origins.npy")) for h in HS})
     se = np.abs(d.mean_diff / d.dm) / e * 100
     d["eff"] = 100 * d.mean_diff / e
-    tq = stats.t.ppf(0.975, T - 1)
+    tq = stats.t.ppf(0.975, T.map(ewc_df))
     d["lo"], d["hi"] = d.eff - tq * se, d.eff + tq * se
     return d, lv
 
@@ -112,7 +113,7 @@ def table_ties(T):
         body.append(f"{m}: range, median / p99 & " + " & ".join(
             f"\\multicolumn{{3}}{{c}}{{{rng[u][m]['median']:.3g} / {rng[u][m]['p99']:.3g}}}" for u in T) + "\\\\")
     write("supp_ties", "K5, ties in the sort by weight. Top: in-range QLIKE relative to EWMA (seed ensembles). Middle: "
-          "differences in pp and Holm-adjusted $p$ (Holm over the three horizons). Bottom: range "
+          "differences in pp and Holm-adjusted $p$ (Holm over all comparisons of the check). Bottom: range "
           "of the log-variance forecast over five orderings of 100 equally weighted ten-asset portfolios ($h=5$, "
           "median and 99th percentile over portfolios and origins, mean over seeds).", "tab:supp_ties",
           "l" + "r" * 6, two_universe_header("", sub), body)
@@ -159,17 +160,29 @@ def minvar_tests(df, cov_models):
     return pd.DataFrame(rows).set_index(["hypothesis", "model"])
 
 
+def minvar_origins(t):
+    """Per (origin, model) means over the 100 subsets of the realized variance with the stored weights and with the better
+    weights of K9, and of the Herfindahl index (minvar_origin.csv, written from the per-subset records of
+    scripts/13_minvar.py and 44_minvar_check.py when they are available, which the replication package omits)."""
+    f = t / "minvar_origin.csv"
+    if (t / "minvar_h5.csv").exists() and (t / "minvar_check.csv").exists():
+        orig = pd.read_csv(t / "minvar_h5.csv")
+        chk = pd.read_csv(t / "minvar_check.csv")
+        m = orig.merge(chk, on=["year", "origin", "subset", "model"], how="left")
+        m["rv_best"] = m.rv_best.fillna(m.realised_var)
+        m.groupby(["year", "origin", "model"])[["realised_var", "rv_best", "hhi"]].mean().reset_index().to_csv(f, index=False)
+    return pd.read_csv(f)
+
+
 def table_minvar_check():
     sub = ["Adam", "best", "change", "rank"]
     S, Tst = {}, {}
     for u, root, _ in UNIVERSES:
         t = root / "main" / "tables"
         S[u] = pd.read_csv(t / "minvar_check_summary.csv", index_col=0)
-        orig = pd.read_csv(t / "minvar_h5.csv")
-        chk = pd.read_csv(t / "minvar_check.csv")
-        m = orig.merge(chk, on=["year", "origin", "subset", "model"], how="left")
+        m = minvar_origins(t)
         cov = ["EWMA", "DCC", "DCCNL", "LW", "EWMANLS", "PCA-F"]
-        Tst[u] = (minvar_tests(orig, cov), minvar_tests(m.assign(realised_var=m.rv_best.fillna(m.realised_var)), cov))
+        Tst[u] = (minvar_tests(m, cov), minvar_tests(m.assign(realised_var=m.rv_best), cov))
     order = S["Stocks"].sort_values("vol_adam").index
     body = []
     for mdl in order:
@@ -254,7 +267,7 @@ def with_effects(d, root):
     T = d.h.map({h: len(np.load(root / "main" / f"h{h}" / "origins.npy")) for h in HS})
     se = np.abs(d.mean_diff / d.dm) / e * 100
     d["eff"] = 100 * d.mean_diff / e
-    tq = stats.t.ppf(0.975, T - 1)
+    tq = stats.t.ppf(0.975, T.map(ewc_df))
     d["lo"], d["hi"] = d.eff - tq * se, d.eff + tq * se
     return d
 
@@ -303,7 +316,7 @@ def table_search():
         write(f"supp_wide_h{h}", f"K3, broader hyper-parameter search, $h={h}$: settings of all learned models selected by "
               "random search (21 configurations per model, validation over 2017--2019). Difference of the first "
               "model from the second ($\\Delta<0$: the first is more accurate) in pp, 95\\% "
-              "confidence interval and Holm-adjusted $p$ (Holm within each family). H2: against the most accurate "
+              "confidence interval and Holm-adjusted $p$ (Holm over all comparisons of the check). H2: against the most accurate "
               "classical model of the ETF universe (in brackets when it differs for the stocks). Last rows: each "
               "model with the selected settings against the same model with the settings of the main design.", f"tab:supp_wide_h{h}",
               "l" + "rrr" * 2, two_universe_header("", sub), body)
@@ -355,7 +368,7 @@ def table_search():
             body.append(blk[0].upper() + blk[1:] + " & " + " & ".join(row) + "\\\\")
     write("supp_sortkey", "K4, sort key ($h=5$): MLP-idsort orders the slots by the asset index (invariant, "
           "unrelated to the weights). Difference of the first model from the second in pp, "
-          "95\\% confidence interval and Holm-adjusted $p$ (Holm over the three designs).", "tab:supp_sortkey",
+          "95\\% confidence interval and Holm-adjusted $p$ (Holm over all comparisons of the check).", "tab:supp_sortkey",
           "l" + "rrr" * 2, two_universe_header("Design", sub), body)
 
 
@@ -386,7 +399,7 @@ def table_economic():
           "costs.", "tab:supp_voltarget", "l" + "r" * 6, two_universe_header("Model", [f"$h={h}$" for h in HS]), body)
     mv = []
     for u, root, _ in UNIVERSES:
-        g = pd.read_csv(root / "main" / "tables" / "minvar_h5.csv").groupby("model")
+        g = minvar_origins(root / "main" / "tables").groupby("model")
         mv.append((100 * np.sqrt(g.realised_var.mean() * 252), g.hhi.mean()))
     body = [nm2(m) + " & " + " & ".join(f"{f(v[m], 2)} & {f(hh[m], 3)}" for v, hh in mv) + "\\\\"
             for m in mv[1][0].sort_values().index]
@@ -443,11 +456,30 @@ def table_economic():
           ["Model & \\multicolumn{4}{c}{ETF} & \\multicolumn{4}{c}{Stocks}\\\\",
            "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
            " & " + " & ".join(["hit $t$ & UC $t$ & hit FHS & UC FHS"] * 2) + "\\\\"], body)
+    body = []
+    for m in [m for m in ECON_MODELS if m in set(F["ETF"].model)]:
+        vals = []
+        for u in F:
+            x = F[u][(F[u].model == m) & (F[u].kind == "FHS") & (F[u].alpha == 0.01)]
+            y = F[u][(F[u].model == m) & (F[u].kind == "t") & (F[u].alpha == 0.01)]
+            vals += ([f(100 * x.green.iloc[0], 0), f(100 * x.yellow.iloc[0], 0), f(100 * x.red.iloc[0], 0),
+                      f(100 * y.z2_reject_share.iloc[0], 0), f(100 * x.z2_reject_share.iloc[0], 0)] if len(x) and len(y)
+                     else ["--"] * 5)
+        body.append(nm2(m) + " & " + " & ".join(vals) + "\\\\")
+    write("supp_var_basel", "Regulatory view of the one-day risk forecasts, in-range portfolios: Basel traffic-light zones "
+          "of the 1\\% VaR with filtered historical simulation (share of portfolio--windows of 250 consecutive test "
+          "days with at most four, five to nine and at least ten exceptions) and the expected shortfall at 2.5\\% "
+          "backtested with the $Z_2$ statistic of \\citet{acerbi2014} (share of portfolios with $Z_2<-0.70$, about its "
+          "5\\% critical value, for Student-$t$ and FHS quantiles); all in per cent.", "tab:supp_var_basel",
+          "l" + "rrrrr" * 2,
+          ["Model & \\multicolumn{5}{c}{ETF} & \\multicolumn{5}{c}{Stocks}\\\\",
+           "\\cmidrule(lr){2-6}\\cmidrule(lr){7-11}",
+           " & " + " & ".join(["green & yellow & red & ES $t$ & ES FHS"] * 2) + "\\\\"], body)
 
 
 def table_costs():
-    V = {u: pd.read_csv(root / "main" / "tables" / "voltarget_costs.csv").set_index(["h", "model"])
-         for u, root, _ in UNIVERSES}
+    C = {u: pd.read_csv(root / "main" / "tables" / "voltarget_costs.csv") for u, root, _ in UNIVERSES}
+    V = {u: c.query("band == 0 and cost_bp == 10").set_index(["h", "model"]) for u, c in C.items()}
     body = []
     for m in ECON_MODELS:
         if m in ("PortMLP", "MLP"):
@@ -469,6 +501,25 @@ def table_costs():
            "\\cmidrule(lr){2-6}\\cmidrule(lr){7-11}",
            " & " + " & ".join(["\\multicolumn{3}{c}{$h=1$} & $h=5$ & $h=22$"] * 2) + "\\\\",
            " & " + " & ".join(sub * 2) + "\\\\"], body)
+    body = []
+    for u, c in C.items():
+        c = c[c.h == 1].set_index(["model", "band", "cost_bp"])
+        body.append(f"\\multicolumn{{12}}{{l}}{{\\emph{{{u}}}}}\\\\")
+        for m in ["EWMA", "GJR", "HEAVY", "Linear"] + hyp.SYMMETRIC:
+            if (m, 0.0, 10.0) not in c.index:
+                continue
+            vals = [f(c.loc[(m, b, k), "sharpe_net"], 2) for b in (0.0, 0.2) for k in (2.0, 5.0, 10.0, 25.0)]
+            be = [c.loc[(m, b, 10.0), "break_even_bp"] for b in (0.0, 0.1, 0.2)]
+            vals += ["" if m == "EWMA" else ("$\\infty$" if np.isinf(x) else f(x, 1)) for x in be]
+            body.append("\\quad " + nm2(m) + " & " + " & ".join(vals) + "\\\\")
+    write("supp_costgrid", "K16, volatility targeting one day ahead with costs of 2, 5, 10 and 25 basis points per unit of "
+          "exposure traded: Sharpe ratio after costs without and with a no-trade band of 20\\% (the exposure is changed "
+          "only when the target differs from it by more than 20\\%), and the break-even cost in basis points at which "
+          "the net Sharpe ratio equals that of EWMA with the same band (bands of 0, 10\\% and 20\\%; `--': below EWMA "
+          "already before costs).", "tab:supp_costgrid", "l" + "r" * 11,
+          [" & \\multicolumn{4}{c}{no band} & \\multicolumn{4}{c}{band 20\\%} & \\multicolumn{3}{c}{break-even}\\\\",
+           "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(lr){10-12}",
+           "Model & 2 & 5 & 10 & 25 & 2 & 5 & 10 & 25 & 0 & 10\\% & 20\\%\\\\"], body)
 
 
 def table_volcorr():
@@ -491,8 +542,7 @@ def table_volcorr():
             f"\\multicolumn{{2}}{{c}}{{{nm2(x.benchmark)} {f(100 * (x.rel_b - x.rel_a))}}}" for x in d) + "\\\\")
     write("supp_volcorr", "K15, per-asset volatility network with the EWMA correlation, trained on single assets "
           "(VolCorr-asset): in-range QLIKE relative to EWMA, and difference of each model from it in points of the EWMA "
-          "loss ($\\Delta<0$: the model is more accurate) with Holm-adjusted $p$ (Holm over the five symmetric "
-          "networks; Linear and VolCorr trained on portfolios separately). Last row: best classical model and its "
+          "loss ($\\Delta<0$: the model is more accurate) with Holm-adjusted $p$ (Holm over all comparisons of the check). Last row: best classical model and its "
           "difference from VolCorr-asset.", "tab:supp_volcorr", "lrrrr",
           two_universe_header("", ["$\\Delta$", "$p_{\\mathrm{Holm}}$"]), body)
 
@@ -509,17 +559,17 @@ def table_equivalence():
                 for u in E:
                     x = E[u]
                     q = x[(x.family == fam) & (x.h == h) & (x.model == m)].iloc[0]
-                    row += [f(q.mean_diff_pp), f"[{f(q.lo90)}, {f(q.hi90)}]", yn(q.equivalent_1pp),
-                            yn(q.equivalent_2pp), yn(q.equivalent_2pp_bonf)]
+                    row += [f(q.mean_diff_pp), f"[{f(q.lo90)}, {f(q.hi90)}]", yn(q.equivalent_2pp),
+                            yn(q.equivalent_2pp_bonf), yn(q.equivalent_1pp)]
                 body.append(nm(m) + " & " + " & ".join(row) + "\\\\")
     write("supp_equivalence", "Precision and equivalence: mean QLIKE difference in pp, 90\\% "
-          "confidence interval (HAC standard error) and the verdict of the two one-sided tests (TOST, 5\\%) for "
-          "equivalence margins of $\\pm1$ and $\\pm2$ points (equivalent when the 90\\% interval lies inside the "
-          "margin). The claim that all five networks of a block are equivalent is an intersection-union test and "
-          "needs no multiplicity correction; B: the individual claims at the 2-point margin with Bonferroni over the "
-          "five networks (98\\% interval inside the margin).",
+          "confidence interval (standard error of the fixed-smoothing test, $t_\\nu$) and the verdict of the two "
+          "one-sided tests (TOST, 5\\%) for the margin of $\\pm2$ points and, as a sensitivity, $\\pm1$ point "
+          "(equivalent when the 90\\% interval lies inside the margin). The claim that all five networks of a block are "
+          "equivalent is an intersection-union test and needs no multiplicity correction; B: the individual claims at "
+          "the 2-point margin with Bonferroni over the five networks (98\\% interval inside the margin).",
           "tab:supp_equivalence", "l" + "rrccc" * 2,
-          two_universe_header("", ["$\\Delta$", "90\\% CI", "$\\pm1$", "$\\pm2$", "B"]), body)
+          two_universe_header("", ["$\\Delta$", "90\\% CI", "$\\pm2$", "B", "$\\pm1$"]), body)
 
 
 def hp_text(d):
@@ -538,12 +588,16 @@ def table_cost_hp():
         vals = []
         for u in C:
             r = C[u].loc[m]
-            vals += [f"{int(r.params):,}", f(r.ms_10, 2), f(r.ms_all, 1), f(r.train_sec, 0)]
-        body.append(nm(m) + " & " + " & ".join(vals) + "\\\\")
+            cpu = pd.notna(r.get("ms_10_cpu", np.nan))
+            vals += ["--" if pd.isna(r.get("params", np.nan)) else f"{int(r.params):,}",
+                     f(r.ms_10_cpu, 0) + "$^{c}$" if cpu else f(r.ms_10, 2), f(r.get("ms_all", np.nan), 1),
+                     f(r.get("train_sec", np.nan), 0)]
+        body.append(nm2(m) + " & " + " & ".join(vals) + "\\\\")
     write("supp_cost", "Computational cost ($h=5$): number of parameters, forecast time for 1,000 portfolios of ten "
           "assets and of all assets of the universe (ms; `--': slot-based networks take at most 20 assets), and "
-          "mean training time per seed and test year (s), on one consumer GPU (NVIDIA RTX 3060 Ti).", "tab:supp_cost", "l" + "rrrr" * 2,
-          two_universe_header("Model", ["params", "$N=10$", "all", "train"]), body)
+          "mean training time per seed and test year (s), on one consumer GPU (NVIDIA RTX 3060 Ti). $^{c}$On one CPU "
+          "core for new portfolios, including the estimation that a univariate model needs for each of them.",
+          "tab:supp_cost", "l" + "rrrr" * 2, two_universe_header("Model", ["params", "$N=10$", "all", "train"]), body)
     body = []
     for u, root, _ in UNIVERSES:
         main = json.loads((root / "tuning" / "best_hp.json").read_text())
@@ -553,10 +607,17 @@ def table_cost_hp():
             a = hp_text(main[m]) if m in main else "--"
             b = hp_text({**wide[m]["hp"], **wide[m]["cfg"]}) if m in wide else "--"
             body.append(f"{nm(m)} & {a} & {b}\\\\")
+        tuned = ROOT / "results" / "tuning"  # tuned on the ETF universe, used for both
+        body.append("Set Transformer + pos. & as the Set Transformer & --\\\\")
+        for m, fname in (("VolCorr-asset", "volcorr_hp.json"), ("VolCorr", "volcorr_hp.json"), ("GBM", "gbm_hp.json")):
+            hpd = json.loads((tuned / fname).read_text())
+            body.append(f"{m} & {hp_text(hpd[m] if m in hpd else hpd)} & --\\\\")
     write("supp_hp", "Hyper-parameters in use: main design (training settings otherwise the defaults: learning rate "
           "$10^{-4}$, weight decay $10^{-4}$, patience 10) and the broader search K3 (architecture and "
           "training settings). d: width of the element embedding; phi, rho: hidden layers of the element and "
-          "read-out maps. GBM has fixed settings (Section~\\ref{s:all}).", "tab:supp_hp", "lp{5.2cm}p{7.6cm}", ["Model & Main design & Broader search\\\\"], body)
+          "read-out maps. GBM and the per-asset volatility networks (K15) are tuned with the same budget of four "
+          "configurations on the ETF universe.", "tab:supp_hp", "lp{5.2cm}p{7.6cm}",
+          ["Model & Main design & Broader search\\\\"], body)
 
 
 def table_dropout():
@@ -586,7 +647,7 @@ def table_dropout():
     write("supp_dropout", "K10, dropout of MLP-sorted ($h=5$): B2 and the comparison of MLP-sorted with the MLP with "
           "MLP-sorted trained with its selected dropout (0.1, as in the main text) and with the dropout of the MLP "
           "(0.3). Difference of the first model from the second in pp and Holm-adjusted $p$ "
-          "(Holm within each design for B2).", "tab:supp_dropout", "l" + "rrrr" * 2,
+          "(Holm over all comparisons of the hypothesis and of the check).", "tab:supp_dropout", "l" + "rrrr" * 2,
           two_universe_header("", ["$\\Delta_{0.1}$", "$p$", "$\\Delta_{0.3}$", "$p$"]), body)
 
 
@@ -604,7 +665,7 @@ def table_raw():
         body.append(lbl + " & " + " & ".join(row) + "\\\\")
     write("supp_raw", "C2, raw inputs ($h=5$): difference of each network with raw inputs from Linear with raw inputs, in "
           "pp ($\\Delta<0$: the network is more accurate), with 95\\% confidence interval and "
-          "Holm-adjusted $p$ over the five symmetric networks (MLP and GRU descriptive).", "tab:supp_raw", "l" + "rrr" * 2,
+          "Holm-adjusted $p$ over the hypothesis (MLP and GRU descriptive).", "tab:supp_raw", "l" + "rrr" * 2,
           two_universe_header("", ["$\\Delta$", "95\\% CI", "$p_{\\text{Holm}}$"]), body)
 
     def count(d):
@@ -620,30 +681,43 @@ def table_raw():
                 hy, linear_tests = base[u]
                 dm = (linear_tests[(linear_tests.hypothesis == "C1") & (linear_tests.benchmark == "Linear") & (linear_tests.h == h) & (linear_tests.block == "in-range")]
                       if fam == "C1" else hy[(hy.hypothesis == fam) & (hy.h == h) & (hy.block == "in-range")])
-                ew = RAW_TESTS[u][(RAW_TESTS[u].hypothesis == f"K12-{fam}") & (RAW_TESTS[u].h == h)]
-                row += [count(dm), count(ew)]
+                nw = RAW_TESTS[u][(RAW_TESTS[u].hypothesis == f"K12-{fam}") & (RAW_TESTS[u].h == h)]
+                row += [count(dm), count(nw)]
             body.append(f"{fam}, $h={h}$ & " + " & ".join(row) + "\\\\")
+    write("supp_ewc", "K12, H1, C1 and H2 with the fixed-smoothing test of the paper (EWC, "
+          "$\\nu=\\lfloor0.4T^{2/3}\\rfloor$ cosine terms, $t_\\nu$ reference) and with the Newey--West long-run "
+          "variance and the HLN correction (NW): comparisons decided in favor of the symmetric network out of five; "
+          "($-k$): $k$ against it; Holm over each hypothesis.", "tab:supp_ewc", "lcccc",
+          two_universe_header("", ["EWC", "NW"]), body)
     sz = pd.read_csv(BASE / "main" / "tables" / "ewc_size.csv")
-    write("supp_ewc", "K12, H1, C1 and H2 with the Newey--West (DM) and the fixed-smoothing (EWC, "
-          "$\\nu=\\lfloor0.4T^{2/3}\\rfloor$ cosine terms, $t_\\nu$ reference) long-run variance: comparisons decided "
-          "in favor of the symmetric network out of five; ($-k$): $k$ against it. In a simulation with MA($h-1$) "
-          "differentials of the length of the test period (300 replications) the size at 5\\% is "
-          + ", ".join(f"{100 * r.size_dm:.1f}" for r in sz.itertuples()) + "\\% for DM and "
-          + ", ".join(f"{100 * r.size_ewc:.1f}" for r in sz.itertuples()) + "\\% for EWC at $h=1,5,22$.",
-          "tab:supp_ewc", "lcccc",
-          two_universe_header("", ["DM", "EWC"]), body)
+    body = []
+    for proc, g in sz.groupby("process", sort=False):
+        body.append(f"{proc} & " + " & ".join(f"{f(100 * r.size_main, 1)} & {f(100 * r.size_nw, 1)}"
+                                               for r in g.sort_values("h").itertuples()) + "\\\\")
+    write("supp_testsize", "Size of the two tests at the 5\\% level under the null hypothesis, in per cent: 2,000 "
+          "replications of series of the length of the test period, from MA($h-1$) sums of Gaussian and of "
+          "Student-$t_3$ innovations and from a stationary block bootstrap of the demeaned H1 differentials of the ETF "
+          "universe.", "tab:supp_size_tests", "l" + "rr" * 3,
+          [" & " + " & ".join(f"\\multicolumn{{2}}{{c}}{{$h={h}$}}" for h in HS) + "\\\\",
+           "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}",
+           "Process & " + " & ".join(["EWC & NW"] * 3) + "\\\\"], body)
 
     body = []
-    for h in HS:
-        row = []
-        for u, root, _ in UNIVERSES:
-            s = pd.read_csv(root / "main" / "tables" / "spa.csv").query("h == @h")
-            worst = s.loc[s.p_consistent.idxmax()]
-            row += [f"{int((s.p_consistent < 0.05).sum())}/{len(s)}", f"{nm2(worst.benchmark)} ({f(worst.p_consistent, 3)})"]
-        body.append(f"$h={h}$ & " + " & ".join(row) + "\\\\")
+    for direction, title in (("networks vs classical benchmark", "A. A network beats the classical benchmark"),
+                             ("classical models vs network benchmark", "B. A classical model beats the network")):
+        body.append(f"\\multicolumn{{5}}{{l}}{{\\emph{{{title}}}}}\\\\")
+        for h in HS:
+            row = []
+            for u, root, _ in UNIVERSES:
+                s = pd.read_csv(root / "main" / "tables" / "spa.csv").query("h == @h and direction == @direction")
+                worst = s.loc[s.p_consistent.idxmax()]
+                row += [f"{int((s.p_consistent < 0.05).sum())}/{len(s)}",
+                        f"{nm2(worst.benchmark)} ({f(worst.p_consistent, 3)})"]
+            body.append(f"\\quad $h={h}$ & " + " & ".join(row) + "\\\\")
     write("supp_spa", "K13, test of superior predictive ability (\\citealp{hansen2005spa}; studentized, stationary bootstrap, 5,000 "
-          "replications) with each classical model as the benchmark and the five symmetric networks as the "
-          "alternatives: benchmarks for which the null hypothesis that no network beats it is rejected at 5\\%, and "
+          "replications). A: each classical model as the benchmark and the five symmetric networks as the "
+          "alternatives; B: each symmetric network as the benchmark and the fifteen classical models as the "
+          "alternatives. Benchmarks for which the null hypothesis that no alternative beats it is rejected at 5\\%, and "
           "the benchmark with the largest $p$-value (consistent $p$).", "tab:supp_spa", "lllll",
           two_universe_header("", ["rejected", "hardest benchmark ($p$)"]), body)
 
@@ -679,7 +753,7 @@ def table_raw():
             d = E[u].set_index(["h", "model"])
             row += [f"{d.loc[(h, m), 'median_epoch']:.0f} ({100 * d.loc[(h, m), 'share_epoch_1_2']:.0f})" for h in HS]
         body.append(nm2(m) + " & " + " & ".join(row) + "\\\\")
-    write("supp_epochs", "Kept epoch over the 21 runs (three seeds, seven test years): median and, in parentheses, the "
+    write("supp_epochs", "Kept epoch over the 35 runs (five seeds, seven test years): median and, in parentheses, the "
           "share of runs stopped after the first or second epoch (\\%).", "tab:supp_epochs", "l" + "c" * 6,
           two_universe_header("", [f"$h={h}$" for h in HS]), body)
 
@@ -696,6 +770,43 @@ def table_secondary_and_all():
     tt.main_table(full=True)
     (OUT / "main_all.tex").replace(OUT / "supp_all_models.tex")
     adapt("supp_all_models", "tab:supp_all_models")
+
+
+def table_sample_zero():
+    body = []
+    for u, root, _ in UNIVERSES:
+        d = with_effects(pd.read_csv(root / "main" / "tables" / "hypotheses_sample.csv"), root)
+        body.append(f"\\multicolumn{{5}}{{l}}{{\\emph{{{u}: {d.block.iloc[0].split(', ', 1)[1]} "
+                    f"({int(d.n_portfolios.iloc[0]):,} of {int(d.n_in_range.iloc[0]):,} portfolios)}}}}\\\\")
+        for m in hyp.SYMMETRIC:
+            row = []
+            for fam in ("H1", "C1"):
+                for h in (1, 5):
+                    r = d[(d.hypothesis.str.endswith(fam)) & (d.h == h) & (d.model == m)].iloc[0]
+                    row.append(f"{f(r.eff)} ({pval(r.p_holm)})")
+            body.append("\\quad " + nm(m) + " & " + " & ".join(row[:2]) + " & " + " & ".join(row[2:]) + "\\\\")
+    write("supp_sample", "K17 and K18, samples of assets: difference of each symmetric network from its counterpart (H1) "
+          "and from Linear (C1) in pp on the in-range portfolios that hold none of the twelve stocks with the highest "
+          "total return over the sample (K17) or neither USO nor UNG (K18), with Holm-adjusted $p$ in parentheses "
+          "(Holm over each check).", "tab:supp_sample", "lllll",
+          [" & \\multicolumn{2}{c}{H1} & \\multicolumn{2}{c}{C1}\\\\", "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}",
+           "Model & $h=1$ & $h=5$ & $h=1$ & $h=5$\\\\"], body)
+    Z = {u: pd.read_csv(root / "main" / "tables" / "zero_weights.csv") for u, root, _ in UNIVERSES}
+    body = []
+    for m in Z["ETF"].model.unique():
+        row = []
+        for u in Z:
+            z = Z[u][Z[u].model == m].set_index("k")
+            row += [f(100 * z.loc[k, q], 1) for k in (1, 5) for q in ("median", "p99")]
+        body.append(nm2(m) + " & " + " & ".join(row) + "\\\\")
+    write("supp_zero", "Positions with zero weight ($h=5$, seed 0): absolute change of the log variance forecast of 100 "
+          "ten-asset portfolios when $k$ assets with zero weight are added, median and 99th percentile over origins and "
+          "portfolios, in per cent (a change of $x$ is a forecast about $x$\\% higher or lower).", "tab:supp_zero",
+          "l" + "rrrr" * 2,
+          ["Model & \\multicolumn{4}{c}{ETF} & \\multicolumn{4}{c}{Stocks}\\\\",
+           "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
+           " & " + " & ".join(["\\multicolumn{2}{c}{$k=1$} & \\multicolumn{2}{c}{$k=5$}"] * 2) + "\\\\",
+           " & " + " & ".join(["med. & p99 & med. & p99"] * 2) + "\\\\"], body)
 
 
 def table_other_losses():
@@ -732,11 +843,11 @@ if __name__ == "__main__":
     table_tests(T, "K6", [(m, "Linear") for m in K6], "supp_ablation",
                 "K6, feature ablation of Linear: difference from Linear with all features ($\\Delta>0$: the variant is "
                 "less accurate), in pp, with 95\\% confidence interval and Holm-adjusted $p$ "
-                "(Holm over the five variants at each horizon).", "tab:supp_ablation", extra=lambda a, b: "")
+                "(Holm over all comparisons of the check).", "tab:supp_ablation", extra=lambda a, b: "")
     table_tests(T, "K7", [("DeepSets", "MLP-small"), ("DeepSets-L", "MLP")], "supp_size",
                 "K7, networks of matched size: difference of the Deep Set from the MLP ($\\Delta<0$: Deep Sets more "
                 "accurate), in pp, with 95\\% confidence interval and Holm-adjusted $p$ (Holm "
-                "over the two pairs at each horizon).", "tab:supp_size")
+                "over all comparisons of the check).", "tab:supp_size")
     table_size_params()
     table_minvar_check()
     table_yearly()
@@ -744,6 +855,7 @@ if __name__ == "__main__":
     table_economic()
     table_costs()
     table_volcorr()
+    table_sample_zero()
     table_equivalence()
     table_cost_hp()
     table_secondary_and_all()

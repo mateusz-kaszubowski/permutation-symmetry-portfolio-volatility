@@ -1,6 +1,6 @@
 """Train all neural networks with the tuned hyper-parameters (expanding window, one refit per test year).
 
-Usage: python scripts/05_train.py --exp main --h 5 1 22 --seeds 0 1 2 [--models DeepSets MLP ...]
+Usage: python scripts/05_train.py --exp main --h 5 1 22 [--seeds 0 1 2 3 4] [--models DeepSets MLP ...]
 """
 import argparse
 import sys
@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 from pvol.models import MODELS  # noqa: E402
@@ -16,7 +17,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp", default="main")
     ap.add_argument("--h", type=int, nargs="+", default=[5, 1, 22])
-    ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS))
     ap.add_argument("--models", nargs="+")
     a = ap.parse_args()
     hp = load_tuned_hp()

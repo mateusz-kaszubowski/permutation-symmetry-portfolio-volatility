@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pvol.config import HORIZONS, RESULTS  # noqa: E402
+from pvol.config import HORIZONS, RESULTS, SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.evaluate import CLASSICAL, NEURAL, daily_loss, group_index, load_run, mcs, mse, qlike, var_backtest  # noqa: E402
 from pvol.portfolios import load  # noqa: E402
@@ -25,7 +25,7 @@ GROUP_SETS = {
     },
     "heldout": {"unseen-assets": ["H5", "H10", "H10-EW"]},
 }
-MAIN_SEEDS = (0, 1, 2)  # seeds 3-9 (K1, stocks at h = 1) enter only the repetition with ten seeds
+MAIN_SEEDS = SEEDS  # seeds 5-9 (K1, stocks at h = 1) enter only the repetition with ten seeds
 
 
 def write_rows(rows, path):
@@ -119,7 +119,7 @@ def evaluate_h(exp, h, seeds, out):
 
 if __name__ == "__main__":
     exp = sys.argv[1] if len(sys.argv) > 1 else "main"
-    seeds = [int(s) for s in sys.argv[2:]] or [0, 1, 2]
+    seeds = [int(s) for s in sys.argv[2:]] or list(MAIN_SEEDS)
     out = RESULTS / exp / "tables"
     out.mkdir(parents=True, exist_ok=True)
     for h in HORIZONS:

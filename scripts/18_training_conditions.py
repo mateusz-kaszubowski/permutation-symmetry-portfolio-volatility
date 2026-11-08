@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 from pvol.train import TrainCfg  # noqa: E402
@@ -27,15 +28,15 @@ if __name__ == "__main__":
     for e in todo:
         if e == "pool":
             for P in (50, 500):
-                for seed in (0, 1):
+                for seed in SEEDS:
                     for m in POOL_MODELS:
                         ex.run_nn(m, H, [seed], hp=hp[m], cfg=TrainCfg(portfolio_pool=P), tag=f"{m}-P{P}")
         elif e == "raw":
-            for seed in (0, 1, 2):
+            for seed in SEEDS:
                 for m in RAW_MODELS:
                     ex.run_nn(m, H, [seed], hp=hp[m], cfg=TrainCfg(raw_inputs=True), tag=f"{m}-RAW")
         elif e == "n54":
-            for seed in (0, 1):
+            for seed in SEEDS:
                 for m in N54_MODELS:
                     hp_m = {**hp[m], "n_slots": 54} if m == "MLP" else hp[m]
                     ex.run_nn(m, H, [seed], hp=hp_m, cfg=TrainCfg(n_max=54), tag=f"{m}-N54")

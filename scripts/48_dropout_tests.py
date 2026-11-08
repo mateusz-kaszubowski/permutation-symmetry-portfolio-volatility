@@ -1,9 +1,9 @@
 """Tests of K10, the dropout control of MLP-sorted.
 
 K10a: B2 repeated against MLP-sorted with dropout 0.3 (raw inputs: Deep Sets, PE-Net, Set Transformer; pools of 50 and
-     500: also EQ-Cov), Holm within each design as in B2.
+     500: also EQ-Cov), Holm over the hypothesis (scripts/60_holm_families.py).
 K10b (aux): MLP-sorted with dropout 0.3 against the MLP under the same condition (raw inputs, pools, main design).
-QLIKE, HLN-corrected Diebold-Mariano test on daily cross-sectional average loss differentials, in-range portfolios, h=5.
+QLIKE, main (fixed-smoothing) Diebold-Mariano test on daily cross-sectional average loss differentials, in-range portfolios, h=5.
 Writes results*/main/tables/hypotheses_dropout.csv for the current universe.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/48_dropout_tests.py

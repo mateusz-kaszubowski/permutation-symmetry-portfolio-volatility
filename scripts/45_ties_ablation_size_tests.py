@@ -1,9 +1,9 @@
 """Tests of the checks K5-K7.
 
-QLIKE, HLN-corrected Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, Holm within family;
-in-range portfolios; seed ensembles (seeds 0-2).
+QLIKE, main (fixed-smoothing) Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, Holm within family;
+in-range portfolios; seed ensembles (seeds 0-4).
 K5a: MLP-tsort vs MLP-sorted, Holm over the 3 horizons.      K5b: MLP-tsort vs MLP, Holm over the 3 horizons.
-K6:  each Linear variant vs Linear, Holm over 5 per h.
+K6:  each Linear variant vs Linear, Holm over the hypothesis (scripts/60_holm_families.py).
 K7:  Deep Sets vs MLP-small and DeepSets-L vs MLP, Holm over 2 per h; H1 Deep Sets vs MLP repeated for reference.
 Writes results*/main/tables/hypotheses_checks.csv and checks_levels.csv for the current universe.
 

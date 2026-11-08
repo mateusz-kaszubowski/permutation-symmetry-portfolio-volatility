@@ -1,9 +1,10 @@
 """LaTeX tables of the robustness analyses (scripts/28_robustness_analyses.py), both universes.
 
-- paper/tables/alt_tests.tex: verdict counts of H1 and H2 under the Diebold-Mariano test on the full test sample, on
-  the test origins outside 2020 and outside 2026, with the Holm correction over all comparisons
-  (scripts/32_precision_multiplicity.py), under the conditional Giacomini-White test and under the alternative training
-  protocols (protocol B, refit); share of seed pairs with a lower loss of the symmetric network.
+- paper/tables/alt_tests.tex: verdict counts of H1 and H2 under the main Diebold-Mariano test on the full test sample,
+  on the test origins outside 2020 and outside 2026, with the Holm correction over all comparisons
+  (scripts/32_precision_multiplicity.py), under the Newey-West version of the test and under the alternative training
+  protocols (protocol B, refit); share of seed pairs with a lower loss of the symmetric network and share in which the
+  test between single seeds decides for it.
 """
 import sys
 from pathlib import Path
@@ -50,10 +51,10 @@ def tests():
     L = ["\\begin{table}[H]\\centering\\footnotesize\\setlength{\\tabcolsep}{3pt}",
          "\\caption{H1 and H2 under alternative tests, samples and protocols: comparisons decided in favor of the "
          "symmetric network out of five; ($-k$): $k$ against it; `--': not run. Excl.\\ 2020 (2026): origins outside "
-         f"that year; global Holm: over {0 if g is None else len(g)} comparisons; GW: conditional Giacomini--White test "
-         "with the differential lagged by $h$ (constant and lagged "
-         "differential); protocol B, refit: see the text of this section. Seed pairs: share of seed pairs in which the "
-         "symmetric network has the lower loss (100 pairs for stocks at $h=1$, otherwise 9).}"
+         f"that year; global Holm: over {0 if g is None else len(g)} comparisons; Newey--West: the test with that "
+         "long-run variance and the HLN correction; protocol B, refit: see the text of this section. Seed pairs: share "
+         "of the pairs of single seeds in which the symmetric network has the lower loss, and share in which the test "
+         "decides for it at 5\\% (100 pairs for stocks at $h=1$, otherwise 25).}"
          "\\label{tab:alt_tests}",
          "\\begin{tabular}{ll" + "c" * 2 * len(UNIVERSES) + "}\\toprule",
          " & & " + " & ".join(f"\\multicolumn{{2}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
@@ -65,7 +66,9 @@ def tests():
              ("DM, excl.\\ 2020", lambda r, u: excl(2020)(opt_tab(r, "hypotheses_excl_year"))),
              ("DM, excl.\\ 2026", lambda r, u: excl(2026)(opt_tab(r, "hypotheses_excl_year"))),
              ("DM, global Holm", lambda r, u: global_holm(u)),
-             ("GW", lambda r, u: opt_tab(r, "gw")),
+             ("Newey--West", lambda r, u: None if opt_tab(r, "hypotheses_raw") is None else
+              opt_tab(r, "hypotheses_raw").query("hypothesis in ['K12-H1', 'K12-H2']")
+              .assign(hypothesis=lambda d: d.hypothesis.str[4:])),
              ("Protocol B", lambda r, u: in_range(opt_tab(r, "hypotheses_P2"))),
              ("Refit", lambda r, u: in_range(opt_tab(r, "hypotheses_RF")))]
     for label, get in specs:
@@ -81,13 +84,14 @@ def tests():
         if hs:
             L.append("\\addlinespace")
     seeds = {u: tab(r, "seed_signs") for u, r in UNIVERSES}
-    for i, h in enumerate(H):
-        cells = []
-        for u, _ in UNIVERSES:
-            s = seeds[u]
-            s = s[s.h == h].share_lower
-            cells += [f"{s.min():.2f}--{s.max():.2f}" if s.max() - s.min() > 5e-3 else f"{s.min():.2f}", ""]
-        L.append(f"{'Seed pairs' if i == 0 else ''} & {h} & " + " & ".join(cells) + "\\\\")
+    rng = lambda s: f"{s.min():.2f}--{s.max():.2f}" if s.max() - s.min() > 5e-3 else f"{s.min():.2f}"  # noqa: E731
+    for col, label in (("share_lower", "Seed pairs, lower loss"), ("share_decided", "Seed pairs, decided")):
+        for i, h in enumerate(H):
+            cells = []
+            for u, _ in UNIVERSES:
+                s = seeds[u]
+                cells += [rng(s[s.h == h][col]), ""]
+            L.append(f"{label if i == 0 else ''} & {h} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
     (OUT / "alt_tests.tex").write_text("\n".join(L), encoding="utf-8")
 

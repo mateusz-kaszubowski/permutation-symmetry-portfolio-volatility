@@ -2,7 +2,7 @@
 
 A1   raw inputs: symmetric-RAW vs counterpart-RAW (in-range), Holm over 4 pairs;
 A1d  (symmetric - counterpart) differential lower in RAW than in the main experiment (difference-in-differences);
-A2   fixed pool of P portfolios: symmetric-PP vs counterpart-PP (in-range), Holm over 5 pairs, for P = 50 and 500;
+A2   fixed pool of P portfolios: symmetric-PP vs counterpart-PP (in-range), Holm over the hypothesis (scripts/60_holm_families.py), for P = 50 and 500;
 A2d  advantage larger for P = 50 than for P = 500 (difference-in-differences);
 A3   training on N <= 54: symmetric-N54 vs MLP-N54 in the larger-N block (Holm over 4); in-range reported as well.
 Usage: python scripts/19_training_conditions_tests.py            (PVOL_UNIVERSE=stocks for the stock universe)
