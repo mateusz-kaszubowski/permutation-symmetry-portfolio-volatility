@@ -26,6 +26,8 @@ SYM = ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
 COUNTERPART = {"DeepSets": "MLP", "PENet": "MLP", "SetTransformer": "MLP", "SetGRU": "GRU", "EQCov": "MLP"}
 CLASSICAL = ["HIST", "EWMA", "EWMA-opt", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "LW",
              "EWMANLS", "DCCNL", "PCA-F"]
+# names of the models in the text where they differ from the names in the result tables
+DISPLAY = {"GJR": "GJR-GARCH", "HARX": "HAR-X", "EWMANLS": "EWMA-NLS", "DCCNL": "DCC-NL"}
 UNIV = ("etf", "stocks")
 MORE = "more accurate"
 
@@ -72,6 +74,10 @@ def fmt_range(values, d, d_hi=None):
     v = [float(x) for x in values]
     lo, hi = fmt(min(v), d), fmt(max(v), d if d_hi is None else d_hi)
     return lo if lo == hi else f"{lo}--{hi}"
+
+
+def display(model):
+    return DISPLAY.get(model, model)
 
 
 def same(values):
@@ -176,6 +182,11 @@ def sel(d, **kw):
     return d[m]
 
 
+def best_classical(ctx, u, h):
+    """The classical model with the lowest mean in-range loss (the best classical model in hindsight)."""
+    return min(CLASSICAL, key=lambda m: ctx.rel(u, h, m))
+
+
 def n_more(d):
     return int((d.verdict == MORE).sum())
 
@@ -191,9 +202,13 @@ def group_h1(ctx, N):
 
 def group_overall(ctx, N):
     """Overall accuracy: loss ratios of the main table and the gap of the networks to the best classical model."""
-    quoted = {"etf": {1: ["HEAVY", "GJR", "LogHAR-X"], 5: ["HEAVY", "EQCov", "MLP"], 22: ["HAR", "Linear"]},
-              "stocks": {1: ["HEAVY", "GJR", "LogHAR-X"], 5: ["SetTransformerPos", "Linear"], 22: ["GJR", "Linear"]}}
+    quoted = {"etf": {1: ["GJR", "LogHAR-X"], 5: ["HEAVY", "EQCov", "MLP"], 22: ["Linear"]},
+              "stocks": {1: ["GJR", "LogHAR-X"], 5: ["SetTransformerPos", "Linear"], 22: ["Linear"]}}
+    N["best.h1"] = display(same(best_classical(ctx, u, 1) for u in UNIV))
     for u in UNIV:
+        N[f"best.{u}.h22"] = display(best_classical(ctx, u, 22))
+        for h in (1, 22):
+            N[f"best.{u}.h{h}.loss"] = fmt(ctx.rel(u, h, best_classical(ctx, u, h)), 3)
         for h, models in quoted[u].items():
             for m in models:
                 N[f"loss.{u}.h{h}.{m}"] = fmt(ctx.rel(u, h, m), 3)

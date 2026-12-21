@@ -138,6 +138,26 @@ def real():
     return gen.build(ctx)
 
 
+@pytest.mark.parametrize("u,root", [("etf", "results"), ("stocks", "results_stocks")])
+def test_best_classical_is_the_benchmark_of_the_tests(u, root):
+    """The best classical model by mean in-range loss is the benchmark the tests against the best classical model use."""
+    ctx = gen.Ctx(etf=REPL / "results", stocks=REPL / "results_stocks", stocks54=REPL / "results_stocks54")
+    hyp = pd.read_csv(REPL / root / "main" / "tables" / "hypotheses.csv")
+    for h in (1, 5, 22):
+        bench = hyp[(hyp.hypothesis == "H2") & (hyp.h == h) & (hyp.block == "in-range")].benchmark.unique()
+        assert list(bench) == [gen.best_classical(ctx, u, h)]
+
+
+def test_best_classical_names_in_the_text(real):
+    """The text names the best classical model through generated macros, in its display name."""
+    ctx = gen.Ctx(etf=REPL / "results", stocks=REPL / "results_stocks", stocks54=REPL / "results_stocks54")
+    assert real["best.h1"] == gen.display(gen.best_classical(ctx, "etf", 1))
+    assert real["best.h1"] == gen.display(gen.best_classical(ctx, "stocks", 1))
+    for u in ("etf", "stocks"):
+        assert real[f"best.{u}.h22"] == gen.display(gen.best_classical(ctx, u, 22))
+    assert gen.display("GJR") == "GJR-GARCH" and gen.display("HEAVY") == "HEAVY"
+
+
 def test_effective_pool_sizes(real):
     """The fixed pools of 50 and 500 portfolios are effectively about 39 and 483 portfolios large."""
     assert (real["pool.effective.50"], real["pool.effective.500"]) == ("39", "483")
