@@ -1,4 +1,10 @@
-h,T,size_dm,size_ewc
-1,1686,0.06333333333333334,0.06333333333333334
-5,1682,0.08,0.056666666666666664
-22,1665,0.11333333333333333,0.07333333333333333
+h,T,process,reps,size_main,size_nw
+1,1686,Gaussian MA(h-1),2000,0.0555,0.054
+1,1686,Student-t(3) MA(h-1),2000,0.0435,0.052
+1,1686,bootstrap of the H1 differentials,2000,0.0415,0.036
+5,1682,Gaussian MA(h-1),2000,0.0495,0.078
+5,1682,Student-t(3) MA(h-1),2000,0.042,0.076
+5,1682,bootstrap of the H1 differentials,2000,0.092,0.116
+22,1665,Gaussian MA(h-1),2000,0.072,0.115
+22,1665,Student-t(3) MA(h-1),2000,0.0655,0.1075
+22,1665,bootstrap of the H1 differentials,2000,0.313,0.3155

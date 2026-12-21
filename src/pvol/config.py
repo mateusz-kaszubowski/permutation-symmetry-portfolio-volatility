@@ -22,5 +22,6 @@ EWMA_LAMBDA = 0.94  # RiskMetrics (1996) daily decay
 MAX_LOOKBACK = max(HAR_WINDOWS)
 
 HORIZONS = (1, 5, 22)
+SEEDS = (0, 1, 2, 3, 4)  # every network forecast is the ensemble of these seeds (ten seeds: 0-9)
 TEST_YEARS = (2020, 2026) if SMOKE else tuple(range(2020, 2027))
 VAR_FLOOR = 1e-8  # floor for daily variance proxies before taking logs (vol of 0.01%/day)

@@ -2,7 +2,7 @@
 best classical model), in-range portfolios, every horizon and both universes.
 
 Effect: mean daily QLIKE differential (first model minus second) in points of the in-range EWMA loss, with the 95%
-interval of the HLN-corrected Diebold-Mariano test (standard error = mean / DM statistic); filled markers: decided at
+interval of the main (fixed-smoothing) Diebold-Mariano test (standard error = mean / DM statistic); filled markers: decided at
 5% after the Holm correction within the family. Read from results*/main/tables (no new computation).
 Writes paper/figures/forest.pdf.
 
@@ -29,7 +29,7 @@ UNI = [("ETF", figs.UNIVERSES[0][1], "o", "#0072B2"), ("Stocks", figs.UNIVERSES[
 def rows(root, fname, flt, h):
     d = pd.read_csv(root / "main" / "tables" / fname)
     for k, v in flt.items():
-        d = d[d[k] == v]
+        d = d[d[k].isin(v)] if isinstance(v, (list, tuple)) else d[d[k] == v]
     d = d[d.h == h].set_index("model").reindex(SYM)
     e = pd.read_csv(root / "main" / "tables" / f"losses_h{h}.csv").query("block == 'in-range' and model == 'EWMA'").qlike.iloc[0]
     md = 100 * d.mean_diff / e

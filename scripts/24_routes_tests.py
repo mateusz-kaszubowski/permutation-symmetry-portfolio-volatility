@@ -1,7 +1,10 @@
-"""Tests of the routes to invariance (B1-B4) and of A1-pairs.
+"""Tests of the routes to invariance (B1-B4), of the symmetry with the architecture held fixed (A4) and of A1-pairs.
 
-QLIKE, HLN-corrected Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, Holm within family;
-in-range portfolios. Writes results*/main/tables/hypotheses_routes.csv and, except for the 54-stock subsample,
+QLIKE, main Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, in-range portfolios (the
+Holm correction over each hypothesis is applied by scripts/60_holm_families.py).
+A4: the Set Transformer against the same network with a learned slot embedding (SetTransformerPos), in the main design
+    (h = 1, 5, 22), on the fixed pools of 50 and 500 portfolios and on the same pools in random order (h = 5).
+B2 also compares the symmetric networks with MLP-sorted in the main design (h = 1, 5, 22). Writes results*/main/tables/hypotheses_routes.csv and, except for the 54-stock subsample,
 routes_levels.csv for the current universe (PVOL_UNIVERSE).
 """
 import importlib.util
@@ -35,7 +38,7 @@ def comparisons(L, ci, h, fam, block, pairs):
 
 if __name__ == "__main__":
     rows, levels = [], []
-    for h in (1, 5):
+    for h in (1, 5, 22):
         if not (RESULTS / "main" / f"h{h}" / "targets.npy").exists():
             continue
         R = load_run("main", h)
@@ -47,12 +50,20 @@ if __name__ == "__main__":
         e = np.nanmean(L["EWMA"][:, ci])
         for m in sorted(L):
             levels.append(dict(h=h, model=m, qlike_rel_ewma=np.nanmean(L[m][:, ci]) / e))
+        rows += comparisons(L, ci, h, "A4", "in-range, main design", [("SetTransformer", "SetTransformerPos")])
+        rows += comparisons(L, ci, h, "B2", "in-range, main design", [(a, "MLP-sorted") for a in SYM if a != "SetGRU"])
+        if h == 22:
+            continue
         # B3: symmetric network vs counterpart averaged over 8 orderings at prediction time
         rows += comparisons(L, ci, h, "B3", "in-range", [(a, CP[a] + "-TTA") for a in SYM])
         rows += comparisons(L, ci, h, "B3 (aux: TTA vs single ordering)", "in-range",
                             [(m + "-TTA", m) for m in ("MLP", "GRU")])
         if h != 5:
             continue
+        for n in (50, 500):  # A4 on the fixed pools, fixed and shuffled order
+            rows += comparisons(L, ci, h, "A4", f"in-range, pool {n}",
+                                [("SetTransformer-P" + str(n), f"SetTransformerPos-P{n}"),
+                                 ("SetTransformer-P" + str(n), f"SetTransformerPos-P{n}s")])
         for n in (50, 500):  # B1
             rows += comparisons(L, ci, h, "B1a", f"in-range, pool {n}, shuffled counterpart",
                                 [(f"{a}-P{n}", f"{CP[a]}-P{n}s") for a in SYM])

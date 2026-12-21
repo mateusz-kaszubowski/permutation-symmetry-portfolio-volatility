@@ -1,10 +1,10 @@
 """Linear model (C1), ten seeds (K1) and refit (K2).
 
-linear: the linear benchmark on the information of the networks (model Linear), main design, h = 1, 5, 22, 3 seeds.
+linear: the linear benchmark on the information of the networks (model Linear), main design, h = 1, 5, 22, 5 seeds.
 seeds:  seeds 3-9 of the main networks at h = 1 (stock universe: also the 8-ordering averaging tags MLP-TTA, GRU-TTA;
         PVOL_UNIVERSE=stocks54: the B4 networks).
 refit:  refit protocol (tag <model>-RF, networks and Linear): the validation year chooses the number of epochs, then the network is retrained
-        on training + validation data for max(best epoch, 5) epochs; h = 1, 22, 3 seeds.
+        on training + validation data for max(best epoch, 5) epochs; h = 1, 22, 5 seeds.
 
 Usage: [PVOL_UNIVERSE=stocks|stocks54] python scripts/25_linear_seeds_refit.py linear seeds refit
 Resumable: finished (tag, seed) pairs are skipped.
@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.config import UNIVERSE_NAME  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
@@ -28,9 +29,9 @@ if __name__ == "__main__":
     for e in todo:
         if e == "linear":
             for h in (1, 5, 22):
-                ex.run_nn("Linear", h, [0, 1, 2], hp={})
+                ex.run_nn("Linear", h, list(SEEDS), hp={})
         elif e == "seeds":
-            for seed in range(3, 10):
+            for seed in range(len(SEEDS), 10):
                 for m in NETS:
                     ex.run_nn(m, 1, [seed], hp=hp[m])
                 if UNIVERSE_NAME == "stocks":
@@ -38,7 +39,7 @@ if __name__ == "__main__":
                         ex.run_nn(m, 1, [seed], hp=hp[m], tag=f"{m}-TTA", tta_k=8)
         elif e == "refit":
             for h in (1, 22):
-                for seed in (0, 1, 2):
+                for seed in SEEDS:
                     for m in NETS + ["Linear"]:
                         ex.run_nn(m, h, [seed], hp=hp[m], cfg=TrainCfg(refit=True), tag=f"{m}-RF")
         else:

@@ -1,9 +1,9 @@
 """Tests of K15 (per-asset volatility network with the EWMA correlation, scripts/56_volcorr.py).
 
-K15a: each of the five symmetric networks vs VolCorr-asset, Holm over the five.
+K15a: each of the five symmetric networks vs VolCorr-asset, Holm over the hypothesis (scripts/60_holm_families.py).
 K15b: Linear vs VolCorr-asset.
 K15c: VolCorr (trained on portfolios) vs VolCorr-asset (trained on single assets).
-In-range portfolios, every h, DM-HLN; best classical model vs VolCorr-asset descriptively.
+In-range portfolios, every h, main Diebold-Mariano test; best classical model vs VolCorr-asset descriptively.
 Writes results*/main/tables/hypotheses_volcorr.csv.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/57_volcorr_tests.py

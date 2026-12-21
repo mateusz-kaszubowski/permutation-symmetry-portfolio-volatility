@@ -3,10 +3,15 @@
 For every test year: 200,000 (origin, portfolio) pairs are drawn from the training period exactly as for the networks
 (N ~ U{2..20}, Dirichlet weights with alpha in {0.3, 1, 3}); HistGradientBoostingRegressor with the Poisson loss (log link,
 minimiser = conditional mean, so QLIKE-consistent) is fitted to y / EWMA forecast; internal early stopping on 10% of the
-sample. Fixed settings, no tuning. The forecast is the EWMA forecast times the prediction.
+sample. The forecast is the EWMA forecast times the prediction.
+Tuning: the same budget as the networks (scripts/03_tune.py), four settings of the learning rate, the number of leaves
+and the L2 penalty, fitted on the tuning fold (training up to the end of 2016) and compared by the mean QLIKE on
+portfolios drawn in the same way from 2017-2018 (h = 5, ETF universe, used for both universes;
+results/tuning/gbm_hp.json).
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/27_gbm.py
 """
+import json
 import sys
 import time
 from pathlib import Path
@@ -16,13 +21,37 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from sklearn.ensemble import HistGradientBoostingRegressor  # noqa: E402
 
-from pvol.config import HORIZONS, RESULTS, SMOKE, TEST_YEARS  # noqa: E402
+from pvol.config import HORIZONS, RESULTS, ROOT, SMOKE, TEST_YEARS, UNIVERSE_NAME  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
-from pvol.dataset import PanelGPU, make_split, origins_in_year  # noqa: E402
+from pvol.dataset import SEQ_MARGIN, PanelGPU, make_split, origins_in_year, year_bounds  # noqa: E402
 from pvol.models import LinearSet  # noqa: E402
 from pvol.portfolios import load  # noqa: E402
 
 N_TRAIN, CHUNK = (8192, 4096) if SMOKE else (200_000, 4096)
+GRID = [dict(learning_rate=0.05, max_leaf_nodes=31, l2_regularization=1.0),
+        dict(learning_rate=0.1, max_leaf_nodes=31, l2_regularization=1.0),
+        dict(learning_rate=0.05, max_leaf_nodes=63, l2_regularization=1.0),
+        dict(learning_rate=0.05, max_leaf_nodes=15, l2_regularization=0.0)]
+HP_FILE = ROOT / "results" / "tuning" / "gbm_hp.json"  # tuned on the ETF universe
+
+
+def make_gbm(hp):
+    return HistGradientBoostingRegressor(loss="poisson", max_iter=500, min_samples_leaf=200, early_stopping=True,
+                                         validation_fraction=0.1, n_iter_no_change=20, random_state=0, **hp)
+
+
+def tune(panel, h=5):
+    v0, v1 = year_bounds(panel.dates, 2017)[0], year_bounds(panel.dates, 2018)[1]
+    train, val = (panel.first_valid + SEQ_MARGIN, v0 - 1 - h), (v0, v1 - h)
+    panel.fit_scalers(train, torch.Generator(device=panel.device).manual_seed(0))
+    Xtr, Ytr = training_sample(panel, train, h, seed=2016)
+    Xva, Yva = training_sample(panel, val, h, seed=2017)
+    res = []
+    for hp in GRID:
+        r = np.maximum(Yva, 1e-12) / np.maximum(make_gbm(hp).fit(Xtr, Ytr).predict(Xva), 1e-6)
+        res.append(float(np.mean(r - np.log(r) - 1)))
+        print(f"GBM {hp}: validation QLIKE {res[-1]:.4f}", flush=True)
+    HP_FILE.write_text(json.dumps(GRID[int(np.argmin(res))], indent=1))
 
 
 @torch.no_grad()
@@ -65,6 +94,9 @@ if __name__ == "__main__":
     p = load_panel()
     panel = PanelGPU(p)
     ports = load(RESULTS / "main" / "portfolios.json")
+    if UNIVERSE_NAME == "etf" and not HP_FILE.exists():
+        tune(panel)
+    hp = json.loads(HP_FILE.read_text())
     for h in HORIZONS:
         parts = []
         for y in TEST_YEARS:
@@ -72,10 +104,7 @@ if __name__ == "__main__":
             split = make_split(panel.dates, panel.first_valid, y, h)
             panel.fit_scalers(split.train, torch.Generator(device=panel.device).manual_seed(0))
             Xtr, Ytr = training_sample(panel, split.train, h, seed=y)
-            gbm = HistGradientBoostingRegressor(loss="poisson", learning_rate=0.05, max_iter=500, max_leaf_nodes=31,
-                                                min_samples_leaf=200, l2_regularization=1.0, early_stopping=True,
-                                                validation_fraction=0.1, n_iter_no_change=20, random_state=0)
-            gbm.fit(Xtr, Ytr)
+            gbm = make_gbm(hp).fit(Xtr, Ytr)
             parts.append(predict(panel, gbm, ports, origins_in_year(panel.dates, y, h)))
             print(f"h={h} year={y}: {gbm.n_iter_} iterations, {time.time() - t0:.0f}s", flush=True)
         np.save(RESULTS / "main" / f"h{h}" / "preds" / "GBM.npy", np.concatenate(parts).astype(np.float32))

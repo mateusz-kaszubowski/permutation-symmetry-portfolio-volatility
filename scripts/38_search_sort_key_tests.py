@@ -1,10 +1,10 @@
 """Tests of the broader search (K3, K14) and the sort key (K4).
 
-QLIKE, HLN-corrected Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, Holm within family;
-in-range portfolios; seed ensembles (seeds 0-2; P50: 0-1).
-K3a (H1):  symmetric network vs counterpart, both with the settings of the broader search, Holm over 5 per h.
+QLIKE, main (fixed-smoothing) Diebold-Mariano test on daily cross-sectional average loss differentials, 5%, Holm within family;
+in-range portfolios; seed ensembles (seeds 0-4).
+K3a (H1):  symmetric network vs counterpart, both with the settings of the broader search, Holm over the hypothesis (scripts/60_holm_families.py).
 K3b (C1): each of the 7 networks (-wide) vs Linear-wide, Holm over 7 per h.
-K3c (H2):  symmetric network (-wide) vs the best classical model of all fourteen (ex post), Holm over 5 per h.
+K3c (H2):  symmetric network (-wide) vs the best classical model of all fifteen (ex post), Holm over the hypothesis (scripts/60_holm_families.py).
 K3d (aux):   model -wide vs the same model in the main protocol, Holm over 8 per h; best validation epoch of every run.
 K14a-c:      K3a-c with the settings selected at the horizon of evaluation (-wideh), h = 1 and 22.
 K4a:         MLP-idsort vs MLP in the main design, with raw inputs and with a pool of 50 portfolios (h = 5), Holm over 3.
@@ -83,7 +83,7 @@ if __name__ == "__main__":
             rows += comparisons(L, ci, h, "K14c", "in-range", [(a + "-wideh", bench) for a in SYM])
         ep += best_epochs(h)
         if h == 5:
-            conds = [("", "main design", None), ("-RAW", "raw inputs", None), ("-P50", "pool 50", [0, 1])]
+            conds = [("", "main design", None), ("-RAW", "raw inputs", None), ("-P50", "pool 50", None)]
             pairs1, pairs2 = [], []
             for sfx, block, seeds in conds:
                 Ls = L if seeds is None else {m: qlike(R["y"], f) for m, f in load_run("main", h, seeds=seeds)["F"].items()}

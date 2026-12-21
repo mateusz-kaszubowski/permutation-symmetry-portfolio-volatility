@@ -16,7 +16,8 @@ OUT = Path(__file__).resolve().parents[1] / "paper" / "tables"
 ROOT_DIR = Path(__file__).resolve().parents[1]
 BASE = ROOT_DIR / "results"
 LAB = {"SetTransformer": "Set Transformer", "DeepSets": "Deep Sets", "EQCov": "EQ-Cov", "PENet": "PE-Net",
-       "SetGRU": "Set-GRU", "HARX": "HAR-X", "GJR": "GJR-GARCH", "EWMANLS": "EWMA-NLS", "DCCNL": "DCC-NL"}
+       "SetGRU": "Set-GRU", "SetTransformerPos": "Set Transformer + pos.", "HARX": "HAR-X", "GJR": "GJR-GARCH",
+       "EWMANLS": "EWMA-NLS", "DCCNL": "DCC-NL"}
 NETS = ["PortMLP", "MLP", "MLP-sorted", "GRU", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
 HS = (1, 5, 22)
 

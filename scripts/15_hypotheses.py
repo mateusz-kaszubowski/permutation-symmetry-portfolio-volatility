@@ -1,9 +1,10 @@
-"""Formal tests of hypotheses H1-G2 with the decision rules stated in the paper (Section 'Research hypotheses').
+"""Formal tests of hypotheses H1, H2, G1 and G2 with the rule of the paper (Section 'Research hypotheses').
 
-Rule: model a is MORE ACCURATE than b in (block, h) iff mean QLIKE of a < mean QLIKE of b AND the HLN-corrected
+Rule: model a is MORE ACCURATE than b in (block, h) iff mean QLIKE of a < mean QLIKE of b AND the fixed-smoothing
 Diebold-Mariano test on the daily cross-sectional average loss differential rejects at 5% after the Holm correction
-within the family (hypothesis, h, block). If the test does not reject: 'indistinguishable'; if it rejects with the
-opposite sign: 'less accurate'. G1a and G2 test a negative mean of a difference of two differential series.
+over all comparisons of the hypothesis (both universes; applied by scripts/60_holm_families.py, the p_holm written here
+is within (hypothesis, h, block)). If the test does not reject: 'indistinguishable'; if it rejects with the opposite
+sign: 'less accurate'. G1a and G2 test a negative mean of a difference of two differential series.
 
 Usage: python scripts/15_hypotheses.py [main] [heldout] [--no-range] [--suffix=-P2|-RF]
 """
@@ -125,7 +126,7 @@ def run(exp, lossfn):
             out += family(rows)
         # G2: ablation (short training history) vs full history, same seeds (0, 1)
         if exp == "main" and h == 5 and not SUFFIX:
-            B2 = load_run(exp, h, seeds=[0, 1])
+            B2 = load_run(exp, h)
             F2 = B2["F"]
             ci = cols_of(gidx, "in-range")
             for K in (4, 2):

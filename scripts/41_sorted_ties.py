@@ -1,7 +1,7 @@
 """Permutation consistency of MLP-sorted on equally weighted portfolios: sorting by weight leaves the
 order of tied constituents to the input order, so MLP-sorted is exactly invariant only for distinct weights.
 
-MLP-sorted is retrained in the main design (h = 5, seeds 0-2, every test year, tuned hyper-parameters) and applied to
+MLP-sorted is retrained in the main design (h = 5, seeds 0-4, every test year, tuned hyper-parameters) and applied to
 100 equally weighted ten-asset portfolios of the evaluation set (group N10-EW), each listed in five random orders.
 Reports, as in Table perm_main, the median and 99th percentile over portfolios and origins of the range of the
 log-variance forecast across the orderings, averaged over seeds. Writes results*/main/tables/sorted_ties.csv.
@@ -17,13 +17,13 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import torch  # noqa: E402
 
-from pvol.config import RESULTS, TEST_YEARS  # noqa: E402
+from pvol.config import RESULTS, SEEDS, TEST_YEARS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.dataset import make_split, origins_in_year  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 from pvol.train import predict_portfolios, train_model  # noqa: E402
 
-H, SEEDS, N_PORTS, N_PERM = 5, (0, 1, 2), 100, 5
+H, N_PORTS, N_PERM = 5, 100, 5
 NAME = sys.argv[1] if len(sys.argv) > 1 else "MLP-sorted"
 
 ex = Experiment("main", load_panel())

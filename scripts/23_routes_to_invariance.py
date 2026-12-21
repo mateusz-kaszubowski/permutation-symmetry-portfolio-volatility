@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 from pvol.train import TrainCfg  # noqa: E402
@@ -28,30 +29,30 @@ if __name__ == "__main__":
     for e in todo:
         if e == "shuffle":
             for P in (50, 500):
-                for seed in (0, 1):
+                for seed in SEEDS:
                     for m in ("MLP", "GRU"):
                         ex.run_nn(m, 5, [seed], hp=hp[m], cfg=TrainCfg(portfolio_pool=P, pool_shuffle=True),
                                   tag=f"{m}-P{P}s")
         elif e == "sorted":
-            for seed in (0, 1, 2):
+            for seed in SEEDS:
                 ex.run_nn("MLP-sorted", 5, [seed], hp=hp["MLP-sorted"], cfg=TrainCfg(raw_inputs=True),
                           tag="MLP-sorted-RAW")
             for P in (50, 500):
-                for seed in (0, 1):
+                for seed in SEEDS:
                     ex.run_nn("MLP-sorted", 5, [seed], hp=hp["MLP-sorted"], cfg=TrainCfg(portfolio_pool=P),
                               tag=f"MLP-sorted-P{P}")
         elif e == "tta":
             for h in (5, 1):
-                for seed in (0, 1, 2):
+                for seed in SEEDS:
                     for m in ("MLP", "GRU"):
                         ex.run_nn(m, h, [seed], hp=hp[m], tag=f"{m}-TTA", tta_k=8)
         elif e == "pairs":
-            for seed in (0, 1, 2):
+            for seed in SEEDS:
                 ex.run_nn("DeepSetsP", 5, [seed], hp=hp["DeepSetsP"], cfg=TrainCfg(raw_inputs=True), tag="DeepSetsP-RAW")
                 ex.run_nn("DeepSetsP", 5, [seed], hp=hp["DeepSetsP"], tag="DeepSetsP")
         elif e == "subsample":
             for h in (1, 5):
-                for seed in (0, 1, 2):
+                for seed in SEEDS:
                     for m in SUBSAMPLE_MODELS:
                         ex.run_nn(m, h, [seed], hp=hp[m])
         else:

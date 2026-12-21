@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.config import SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment, load_tuned_hp  # noqa: E402
 
@@ -16,6 +17,6 @@ if __name__ == "__main__":
     hp = load_tuned_hp()
     ex = Experiment("main", load_panel())
     for K in (2, 4):
-        for seed in (0, 1):
+        for seed in SEEDS:
             for m in MODELS:
                 ex.run_nn(m, 5, [seed], hp=hp[m], tag=f"{m}-K{K}", train_years=K)

@@ -1,13 +1,14 @@
 """Precision of the comparisons and multiplicity across all families (from the hypothesis tables, no new forecasts).
 
 1. Precision: for every comparison of the scoreboard families, the 95% confidence interval of the mean daily QLIKE
-   differential (HAC standard error of the Diebold-Mariano test, SE = mean / DM statistic, Student t with T-1 degrees
-   of freedom) and the smallest difference the test detects with 80% power at the 5% level without the Holm correction,
+   differential (standard error of the fixed-smoothing Diebold-Mariano test, SE = mean / DM statistic, Student t with
+   floor(0.4 T^(2/3)) degrees of freedom) and the smallest difference the test detects with 80% power at the 5% level without the Holm correction,
    (t_0.975 + z_0.8) SE; both in percentage points of the in-range EWMA loss, as the effects of the scoreboard.
-2. Multiplicity: the Holm correction over all comparisons of all families of both universes at once (instead of within
-   each family), including the robustness checks K3-K7, K10, K14 and K15 (with K10b; not the other auxiliary or
-   reference rows), and the Benjamini-Hochberg false discovery rate over the same set; which significant verdicts
-   survive.
+2. Multiplicity: the Holm correction over all comparisons of all hypotheses of both universes at once (instead of within
+   each hypothesis), including the robustness checks with tests of the networks against other models (K3-K7, K10,
+   K14, K15, K17, K18; not the auxiliary, reference or descriptive rows, and not the checks of the test (K12), the
+   protocol (K2), the test years (K8) or the optimizer (K9, K11)), and the Benjamini-Hochberg false discovery rate over
+   the same set; which significant verdicts survive.
 
 Output: results/main/tables/precision.csv, results/main/tables/global_multiplicity.csv
 """
@@ -18,6 +19,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pvol.evaluate import ewc_df  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("sb", Path(__file__).with_name("20_scoreboard.py"))
 sb = importlib.util.module_from_spec(_spec)
@@ -30,7 +34,8 @@ _spec.loader.exec_module(hyp)
 ECONOMIC = sb.E
 CHECKS = (("hypotheses_search.csv", ("K3a", "K3b", "K3c", "K14a", "K14b", "K14c", "K4a", "K4b")), ("hypotheses_checks.csv", ("K5a", "K5b", "K6", "K7")),
          ("hypotheses_dropout.csv", ("K10a", "K10b (aux: sorted d0.3 vs MLP)")),
-         ("hypotheses_volcorr.csv", ("K15a", "K15b", "K15c")))
+         ("hypotheses_volcorr.csv", ("K15a", "K15b", "K15c")),
+         ("hypotheses_sample.csv", ("K17-H1", "K17-C1", "K18-H1", "K18-C1")))
 
 
 def family_rows(root, fname, flt):
@@ -41,7 +46,7 @@ def family_rows(root, fname, flt):
     for k, v in flt.items():
         if k not in d.columns:
             return None
-        d = d[d[k] == v]
+        d = d[d[k].isin(v)] if isinstance(v, (list, tuple)) else d[d[k] == v]
     return d if len(d) else None
 
 
@@ -81,15 +86,13 @@ if __name__ == "__main__":
                                         verdict=r.verdict))
                 if fname == ECONOMIC or "dm" not in d.columns:
                     continue
-                h = int(d.h.iloc[0]) if "h" in d.columns and d.h.notna().all() else 5
-                e = sb.ewma_loss(root, h)
-                T = n_days(root, h)
-                tq = stats.t.ppf(0.975, T - 1)
-                se = np.abs(d.mean_diff.to_numpy() / d.dm.to_numpy())
-                eff = 100 * d.mean_diff.to_numpy() / e
-                for m, b, ef, s in zip(d.model, d.benchmark, eff, 100 * se / e):
-                    prec.append(dict(part=part, family=lbl, universe=u, h=h, model=m, benchmark=b, effect=ef,
-                                     ci_lo=ef - tq * s, ci_hi=ef + tq * s, halfwidth=tq * s,
+                for r in d.itertuples():
+                    h = int(r.h) if "h" in d.columns and pd.notna(r.h) else 5
+                    e = sb.ewma_loss(root, h)
+                    tq = stats.t.ppf(0.975, ewc_df(n_days(root, h)))
+                    ef, s = 100 * r.mean_diff / e, 100 * abs(r.mean_diff / r.dm) / e
+                    prec.append(dict(part=part, family=lbl, universe=u, h=h, model=r.model, benchmark=r.benchmark,
+                                     effect=ef, ci_lo=ef - tq * s, ci_hi=ef + tq * s, halfwidth=tq * s,
                                      mde80=(tq + stats.norm.ppf(0.8)) * s))
     for u, root in sb.UNIVERSES:
         for fname, keep in CHECKS:
@@ -104,7 +107,7 @@ if __name__ == "__main__":
     P = pd.DataFrame(prec)
     out = sb.BASE / "main" / "tables"
     P.to_csv(out / "precision.csv", index=False)
-    # a comparison listed in two families (H2 at h = 22 has the same benchmark among ten and fourteen models) counts once
+    # a comparison listed in two families (H2 has the same benchmark with and without the range-based models) counts once
     A = pd.DataFrame(allrows).drop_duplicates(["universe", "model", "benchmark", "mean_diff", "p"], ignore_index=True)
     A["p_global_holm"] = hyp.holm(A.p.to_numpy())
     A["p_global_bh"] = bh(A.p.to_numpy())
