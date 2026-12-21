@@ -68,6 +68,16 @@ def test_numbers_store_rejects_duplicates_and_bad_keys():
         n["c"] = "x{y"
 
 
+def test_count_out_of_a_total():
+    n = gen.Numbers()
+    n.share("a", 8, 8)
+    n.share("b", 7, 8)
+    n.share("c", 0, 5)
+    assert (n["a.of"], n["b.of"], n["c.of"]) == ("all eight", "seven of the eight", "none of the five")
+    with pytest.raises(ValueError):
+        n.share("d", 9, 8)
+
+
 def test_render_defines_macro_with_error_for_unknown_keys():
     tex = gen.render({"b.key": "2", "a.key": "0.940--0.946"})
     assert "scripts/64_paper_numbers.py" in tex and "do not edit" in tex.lower()
@@ -197,7 +207,13 @@ def test_real_spot_checks(real):
     assert real["overall.etf.h1.sym"] == f"{v.min():.3f}--{v.max():.3f}"
     glob = pd.read_csv(REPL / "results" / "main" / "tables" / "global_multiplicity.csv")
     assert real["global.n"] == str(len(glob))
-    assert real["classical.n.word"] == "eight" and real["spa.n.word"] == "eight"
+    assert real["classical.n.word"] == "eight"
+    assert (real["spa.etf.h1.of"], real["spa.stocks.h1.of"]) == ("all eight", "seven of the eight")
+    assert real["mse.Linear.cases.of"] == "all six"
+    assert (real["raw.etf.decided.of"], real["rawlin.etf.decided.of"]) == ("all four", "all five")
+    prec = pd.read_csv(REPL / "results" / "main" / "tables" / "precision.csv")
+    lin = prec[(prec.part == "main") & prec.family.str.startswith("C1")].groupby("h").halfwidth.max()
+    assert (real["precision.h5.lin.hw"], real["precision.h22.lin.hw"]) == (f"{lin[5]:.1f}", f"{lin[22]:.1f}")
     assert (real["sample.days"], real["origins.year"]) == ("4,716", "250--253")
     assert (real["origins.last.h1"], real["origins.last.h5"], real["origins.last.h22"]) == ("178", "174", "157")
     assert real["longshort.stocks.models"] == "PE-Net and the Set Transformer"
