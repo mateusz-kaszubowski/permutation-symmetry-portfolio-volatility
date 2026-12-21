@@ -80,7 +80,7 @@ Data, tuning and benchmarks
 | `04_baselines.py`, `04c_shrinkage.py` | targets and classical benchmarks: HIST, EWMA, HAR, HAR-X, GARCH, GJR-GARCH, DCC, Ledoit-Wolf, nonlinear shrinkage, DCC-NL |
 | `26_range_benchmarks.py` | EWMA with the decay chosen on the training window (EWMA-opt), HAR-WLS, LogHAR-X, HEAVY and a PCA factor correlation model, main and held-out experiments |
 | `27_gbm.py` | gradient-boosting benchmark on the features of the linear set model (tuned on the ETF universe, `gbm_hp.json`) |
-| `07_descriptives.py` | descriptive statistics of the universe |
+| `07_descriptives.py` | descriptive statistics of the universe, the length of the sample and the forecast origins per test year (`descriptives/sample.csv`, `origins_per_year.csv`; after the main experiment) |
 
 Experiments (forecasts in `results*/<experiment>/h<h>/preds/<tag>__s<seed>.npy`)
 
@@ -125,7 +125,7 @@ Evaluation and tests (tables in `results*/<experiment>/tables/`)
 | `47_dropout_control.py` | K10: MLP-sorted retrained with the dropout of the MLP under the conditions of B2 |
 | `48_dropout_tests.py` | tests of K10 (`hypotheses_dropout.csv`) |
 | `50_linear_raw.py` | C2: Linear with raw inputs, h=5 |
-| `51_raw_spa_ewc.py` | tests: C2, Newey-West Diebold-Mariano tests (K12), SPA tests in both directions (K13), size of both tests in simulations, forecast-to-realized ratios |
+| `51_raw_spa_ewc.py` | tests: C2, Newey-West Diebold-Mariano tests (K12), SPA tests in both directions (K13), size of both tests in simulations, forecast-to-realized ratios, kurtosis of the daily H1 differentials (`differential_kurtosis.csv`) |
 | `52_minvar_eqcov_exact.py` | K11: minimum-variance weights of EQ-Cov from the exact solution of its convex problem |
 | `56_volcorr.py` | K15: per-asset volatility network with the EWMA correlation, trained on single assets (`VolCorr-asset`) and on portfolios (`VolCorr`), h = 1, 5, 22, widths tuned on the ETF universe (`volcorr_hp.json`) |
 | `57_volcorr_tests.py` | tests of K15 (`hypotheses_volcorr.csv`) |

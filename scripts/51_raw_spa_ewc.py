@@ -13,7 +13,10 @@ Ratios (ETF universe): quantiles of the ratio of forecast to realized variance (
 Size: rejection rates at 5% of the two Diebold-Mariano tests under the null, 2000 replications of series of the length
     of the test period: MA(h-1) sums of Gaussian and of Student-t(3) innovations, and a stationary block bootstrap of
     the demeaned empirical H1 differentials (ETF run; the test period is the same in both universes).
-Writes results*/main/tables/hypotheses_raw.csv, spa.csv and, for the ETF universe, fy_quantiles.csv and ewc_size.csv.
+Kurtosis: excess kurtosis of the demeaned daily in-range H1 differentials (symmetric network minus counterpart) for
+    every h.
+Writes results*/main/tables/hypotheses_raw.csv, spa.csv, differential_kurtosis.csv and, for the ETF universe,
+fy_quantiles.csv and ewc_size.csv.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/51_raw_spa_ewc.py
 """
@@ -25,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from arch.bootstrap import SPA  # noqa: E402
+from scipy import stats  # noqa: E402
 
 from pvol.config import HORIZONS, RESULTS, UNIVERSE_NAME  # noqa: E402
 from pvol.evaluate import CLASSICAL, bootstrap_block, daily_loss, dm_test, dm_test_nw, group_index, load_run, qlike  # noqa: E402
@@ -55,6 +59,11 @@ def stationary_bootstrap(x, n, block, g):
         pos = g.integers(len(x)) if starts[t] else (pos + 1) % len(x)
         idx[t] = pos
     return x[idx]
+
+
+def differential_kurtosis(h, models, diffs):
+    """Excess kurtosis of each daily loss differential (one per model)."""
+    return [dict(h=h, model=m, kurtosis=float(stats.kurtosis(d))) for m, d in zip(models, diffs)]
 
 
 if __name__ == "__main__":
@@ -126,6 +135,8 @@ if __name__ == "__main__":
                 size.append(dict(h=h, T=n, process=process, reps=SIZE_REPS, size_main=rej[:, 0].mean(),
                                  size_nw=rej[:, 1].mean()))
         pd.DataFrame(size).to_csv(T / "ewc_size.csv", index=False)
+    pd.DataFrame([r for h in EMP for r in differential_kurtosis(h, hyp.SYMMETRIC, EMP[h])]).to_csv(
+        T / "differential_kurtosis.csv", index=False)
     out = pd.DataFrame(rows)
     out.to_csv(T / "hypotheses_raw.csv", index=False)
     spa = pd.DataFrame(spa_rows)

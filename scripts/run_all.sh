@@ -11,7 +11,6 @@ universe() {  # $1 = etf | stocks, $2 = horizons of the held-out-assets experime
     export PVOL_UNIVERSE=$1
     $PY scripts/01_download.py
     $PY scripts/02_build_panel.py
-    $PY scripts/07_descriptives.py
     if [ "$1" = etf ]; then
         $PY scripts/03_tune.py
         $PY scripts/55_protocol_study.py
@@ -24,6 +23,7 @@ universe() {  # $1 = etf | stocks, $2 = horizons of the held-out-assets experime
     $PY scripts/26_range_benchmarks.py main heldout
     $PY scripts/27_gbm.py
     $PY scripts/05_train.py --exp main
+    $PY scripts/07_descriptives.py  # needs the forecast origins of the main experiment
     $PY scripts/59_symmetry_ablation.py main pool
     $PY scripts/05_train.py --exp heldout --h $2
     $PY scripts/08_ablation_datasize.py

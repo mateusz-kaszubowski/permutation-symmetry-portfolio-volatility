@@ -177,3 +177,16 @@ def test_stored_tuning_choices_exist():
     hp = json.loads(Path(REP / "results" / "tuning" / "best_hp.json").read_text())
     assert {"MLP", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov", "GRU"} <= set(hp)
     assert hp["MLP-sorted"]["dropout"] == 0.1 and hp["MLP"]["dropout"] == 0.3
+
+
+def test_differential_kurtosis():
+    """Kurtosis of the demeaned daily loss differentials of the symmetric networks against their counterparts."""
+    from scipy import stats
+
+    raw = load_script("51_raw_spa_ewc.py")
+    g = np.random.default_rng(0)
+    diffs = [g.standard_normal(500), g.standard_t(3, 500)]
+    rows = raw.differential_kurtosis(22, ["DeepSets", "PENet"], diffs)
+    assert [(r["h"], r["model"]) for r in rows] == [(22, "DeepSets"), (22, "PENet")]
+    assert rows[1]["kurtosis"] == pytest.approx(stats.kurtosis(diffs[1]))
+    assert abs(rows[0]["kurtosis"]) < 1
