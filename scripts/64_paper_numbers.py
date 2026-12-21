@@ -10,12 +10,16 @@ import argparse
 import json
 import math
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR / "src"))
+from pvol.dataset import effective_pool_size, pool_sizes  # noqa: E402
+from pvol.train import TrainCfg  # noqa: E402
 OUT = ROOT_DIR / "paper" / "numbers.tex"
 
 SYM = ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
@@ -460,7 +464,11 @@ def tuning(ctx, name, u="etf"):
 
 
 def group_models(ctx, N):
-    """Data cross-check, the selected hyper-parameters and their validation losses on the tuning fold."""
+    """Data cross-check, effective sizes of the fixed pools, the selected hyper-parameters and their validation losses
+    on the tuning fold."""
+    cfg = TrainCfg()
+    for n in (50, 500):
+        N[f"pool.effective.{n}"] = fmt(effective_pool_size(pool_sizes(n, cfg.n_min, cfg.n_max, cfg.pool_seed)), 0)
     big = pd.concat([pd.read_csv(ctx.root(u) / "descriptives" / "data_crosscheck.csv") for u in UNIV]).big_ret_diff
     N["crosscheck.big.max"] = ceil_fmt(100 * big.max(), 1)
     best = json.loads((ctx.root("etf") / "tuning" / "best_hp.json").read_text())

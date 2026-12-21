@@ -138,6 +138,11 @@ def real():
     return gen.build(ctx)
 
 
+def test_effective_pool_sizes(real):
+    """The fixed pools of 50 and 500 portfolios are effectively about 39 and 483 portfolios large."""
+    assert (real["pool.effective.50"], real["pool.effective.500"]) == ("39", "483")
+
+
 def test_real_spot_checks(real):
     loss = pd.read_csv(REPL / "results_stocks" / "main" / "tables" / "losses_h5.csv")
     linear = loss[(loss.block == "in-range") & (loss.model == "Linear")].qlike_rel_ewma.item()

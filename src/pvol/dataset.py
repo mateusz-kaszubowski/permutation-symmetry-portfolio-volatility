@@ -159,6 +159,18 @@ def sample_weights(B, N, gen, device, alpha=1.0, scheme="long_only"):
     raise ValueError(scheme)
 
 
+def pool_sizes(n_ports, n_min, n_max, seed):
+    """Sizes of the portfolios of a fixed pool, N ~ U{n_min..n_max}: the first draw of PortfolioPool from its seed."""
+    return np.random.default_rng(seed).integers(n_min, n_max + 1, n_ports)
+
+
+def effective_pool_size(sizes):
+    """Effective number of portfolios of a pool from which a size is drawn first and then a portfolio of that size,
+    both uniformly: the inverse of the sum of the squared selection probabilities."""
+    _, k = np.unique(sizes, return_counts=True)
+    return len(k) ** 2 / np.sum(1.0 / k)
+
+
 class PortfolioPool:
     """Fixed set of training portfolios (experiment A2): drawn once from the training distribution (N ~ U{n_min..n_max},
     Dirichlet weights with concentration from `alphas`), grouped by size; the order of the assets never changes."""
@@ -168,7 +180,7 @@ class PortfolioPool:
         dev = panel.device
         gen = torch.Generator(device=dev).manual_seed(seed)
         rng = np.random.default_rng(seed)
-        sizes = rng.integers(n_min, n_max + 1, n_ports)
+        sizes = rng.integers(n_min, n_max + 1, n_ports)  # as pool_sizes(n_ports, n_min, n_max, seed)
         self.groups = {}
         for N in np.unique(sizes):
             k = int((sizes == N).sum())

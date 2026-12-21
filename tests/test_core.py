@@ -202,6 +202,24 @@ def test_portfolio_pool(panel):
     assert torch.allclose(w.sum(1), torch.ones(64, device=DEV))
 
 
+def test_pool_sizes_match_the_pool(panel):
+    from pvol.dataset import PortfolioPool, pool_sizes
+
+    p, _ = panel
+    sizes = pool_sizes(50, 2, 20, seed=1)
+    pool = PortfolioPool(p, 50, 2, 20, (0.3, 1.0, 3.0), seed=1)
+    assert {int(N): len(pool.groups[int(N)][0]) for N in np.unique(sizes)} == {
+        int(N): int((sizes == N).sum()) for N in np.unique(sizes)}
+
+
+def test_effective_pool_size():
+    from pvol.dataset import effective_pool_size
+
+    assert effective_pool_size([5, 5, 7, 7]) == pytest.approx(4)  # equal groups: every portfolio equally likely
+    # sizes 2 (two portfolios) and 3 (one): probabilities 1/4, 1/4, 1/2, so 1 / (1/16 + 1/16 + 1/4) = 8/3
+    assert effective_pool_size([2, 2, 3]) == pytest.approx(8 / 3)
+
+
 def test_portfolio_pool_shuffle(panel):
     """Experiment B1: the same pool portfolios, with the assets listed in a new random order in every draw."""
     from pvol.dataset import PortfolioPool
