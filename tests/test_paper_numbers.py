@@ -160,7 +160,8 @@ def test_kurtosis_of_the_differentials(tmp_path):
     pd.DataFrame(dict(h=[5, 22, 22, 22, 22, 22], model=["PENet", "DeepSets", "PENet", "SetTransformer", "SetGRU",
                                                         "EQCov"], kurtosis=[9.0, 150.0, 210.0, 198.0, 260.0, 120.0])
                  ).to_csv(tab / "differential_kurtosis.csv", index=False)
-    assert gen.kurtosis_h22(ctx) == "198"
+    assert gen.kurtosis_h22(ctx) == "200"  # median 198, two significant digits
+    assert gen.fmt_sig(163.4, 2) == "160" and gen.fmt_sig(1234.0, 2) == "1,200" and gen.fmt_sig(9.87, 2) == "9.9"
 
 
 @pytest.fixture(scope="module")

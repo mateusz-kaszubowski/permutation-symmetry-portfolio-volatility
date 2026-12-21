@@ -45,6 +45,13 @@ def fmt(x, d):
     return s[1:] if re.fullmatch(r"-0\.?0*", s) else s
 
 
+def fmt_sig(x, k):
+    """x rounded to k significant digits, with thousands separators (163.4 -> "160" for k = 2)."""
+    v = float(f"{float(x):.{k}g}")
+    d = max(0, k - 1 - math.floor(math.log10(abs(v)))) if v else 0
+    return f"{v:,.{d}f}"
+
+
 def r3(x):
     """A loss ratio as printed (three decimals)."""
     return float(fmt(x, 3))
@@ -408,13 +415,13 @@ def group_linear(ctx, N):
 
 
 def kurtosis_h22(ctx):
-    """Median over the pairs of the excess kurtosis of the daily loss differentials one month ahead (XX until the
-    differentials are evaluated)."""
+    """Median over the pairs of the excess kurtosis of the daily loss differentials one month ahead, to two significant
+    digits (XX until the differentials are evaluated)."""
     f = ctx.root("etf") / "main" / "tables" / "differential_kurtosis.csv"
     if not f.exists():
         return "XX"
     d = pd.read_csv(f)
-    return fmt(d[d.h == 22]["kurtosis"].median(), 0)
+    return fmt_sig(d[d.h == 22]["kurtosis"].median(), 2)
 
 
 def comparison_kind(family):
