@@ -4,8 +4,9 @@ Minimum variance (symmetric network vs counterpart): for every rebalancing origi
     100 subsets of scripts/13_minvar.py; Diebold-Mariano test (h = 5) of the difference between two models. Lower
     realised variance = better risk model.
 Volatility targeting (symmetric network vs counterpart and vs the best classical model): every in-range portfolio is
-    levered by sigma*/sigma_hat at each rebalancing origin (every h days, using the h-day forecast) and held for h days;
-    monthly squared log deviation of realised volatility from the target, averaged over the in-range portfolios;
+    held with exposure min(sigma* / sigma_hat, 2), sigma* = 10% per year, reset at every h-th origin with the h-day
+    forecast and held for h days (pvol.evaluate.vol_targeting, the rule of scripts/58_voltarget_costs.py); monthly
+    squared log deviation of realised volatility from the target, averaged over the in-range portfolios;
     Diebold-Mariano test (lag 1) on monthly differences. Lower = better.
 Holm correction within each family as in scripts/15_hypotheses.py.
 """
@@ -19,22 +20,11 @@ import pandas as pd  # noqa: E402
 
 from pvol.config import RESULTS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
-from pvol.evaluate import dm_test, group_index, load_run  # noqa: E402
+from pvol.evaluate import dm_test, group_index, load_run, targeting_loss, vol_targeting  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("hyp", Path(__file__).with_name("15_hypotheses.py"))
 hyp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hyp)
-
-
-def managed_returns(r, f, origins, h):
-    """r: (T_all, P) daily portfolio returns; f: (T, P) variance forecasts at `origins`; rebalance every h origins."""
-    reb = np.arange(0, len(origins), h)
-    out = []
-    for k in reb:
-        t = origins[k]
-        expo = 1.0 / np.sqrt(f[k])  # (P,)
-        out.append(r[t + 1 : t + 1 + h] * expo)
-    return np.concatenate(out)  # (~T, P) daily managed returns, in chronological order
 
 
 def minvar_tests(df):
@@ -50,22 +40,10 @@ def minvar_tests(df):
     return hyp.family(fr)
 
 
-def voltarget_tests(h):
-    p = load_panel()
-    R = p["R"].astype(np.float64)
-    run = load_run("main", h)
-    gidx = group_index(run["ports"])
-    cols = np.concatenate([gidx[g] for g in hyp.BLOCKS["in-range"] if g in gidx])
-    r = np.column_stack([R[:, q["ids"]] @ np.asarray(q["weights"]) for q in (run["ports"][j] for j in cols)])
-    month = 21
-    sq = {}
-    for m, f in run["F"].items():
-        if not np.isfinite(f[:, cols]).all():
-            continue
-        mr = managed_returns(r, f[:, cols] * 252, run["origins"], h)
-        n = (len(mr) // month) * month
-        mv = np.sqrt((mr[:n].reshape(-1, month, mr.shape[1]) ** 2).mean(1) * 252)
-        sq[m] = (np.log(mv) ** 2).mean(1)  # monthly, averaged over portfolios
+def voltarget_family(r, F, origins, h):
+    """r: (T_all, P) daily returns of the in-range portfolios; F: {model: (T, P) annualized variance forecasts at
+    `origins`}. Tests of the symmetric networks against the best classical model and against their counterparts."""
+    sq = {m: targeting_loss(vol_targeting(r, f, origins, h)[0]) for m, f in F.items() if np.isfinite(f).all()}
     classical = [m for m in hyp.CLASSICAL if m in sq]
     bench = min(classical, key=lambda m: sq[m].mean())
     rows = []
@@ -79,6 +57,14 @@ def voltarget_tests(h):
                            loss_b=np.sqrt(sq[b].mean()), mean_diff=d.mean(), dm=stat, p=pv))
         rows += hyp.family(fr)
     return rows
+
+
+def voltarget_tests(h):
+    R = load_panel()["R"].astype(np.float64)
+    run = load_run("main", h)
+    cols = hyp.cols_of(group_index(run["ports"]), "in-range")
+    r = np.column_stack([R[:, q["ids"]] @ np.asarray(q["weights"]) for q in (run["ports"][j] for j in cols)])
+    return voltarget_family(r, {m: f[:, cols] * 252 for m, f in run["F"].items()}, run["origins"], h)
 
 
 if __name__ == "__main__":

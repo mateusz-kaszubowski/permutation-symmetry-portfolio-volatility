@@ -173,14 +173,30 @@ def test_minvar_tests_compare_with_counterparts(rng):
     assert {r["hypothesis"] for r in rows} == {"H1-minvar"} and all(r["verdict"] == "more accurate" for r in rows)
 
 
-def test_managed_exposure_with_cap_and_costs():
-    vt = load_script("58_voltarget_costs.py")
-    r = np.ones((12, 1)) * 0.01
-    f = np.array([[0.04], [0.04], [0.0001], [0.0001]])  # target 0.10: exposure 0.5, then capped at 2
-    origins = np.array([0, 2, 4, 6])
-    ret, units, capped = vt.managed(r, f, origins, 2)
-    assert np.allclose(ret[:, 0], [0.005, 0.005, 0.02, 0.02])
-    assert np.allclose(units[:, 0], [0.0, 0.0, 1.5, 0.0]) and np.isclose(capped[0], 0.5)
+def test_both_targeting_scripts_use_the_shared_rule():
+    from pvol import evaluate as ev
+    for script in ("17_economic_tests.py", "58_voltarget_costs.py"):
+        mod = load_script(script)
+        assert mod.vol_targeting is ev.vol_targeting and mod.targeting_loss is ev.targeting_loss
+
+
+def test_voltarget_tests_cap_the_leverage(rng):
+    """The economic tests of volatility targeting use the leverage limit: a model that forecasts far too little variance
+    is held at the cap, so its loss equals the capped one and differs from the uncapped one."""
+    from pvol import evaluate as ev
+    econ = load_script("17_economic_tests.py")
+    T, P, h = 420, 3, 5
+    r = 0.01 * rng.standard_normal((T + h + 1, P))
+    origins = np.arange(T)
+    F = {m: np.full((T, P), 0.01**2 * 252) * (1 + 0.1 * rng.random((T, P)))
+         for m in list(hyp.SYMMETRIC) + ["MLP", "GRU"] + list(hyp.CLASSICAL)}
+    F["DeepSets"] = F["DeepSets"] * 1e-3  # sigma_hat far below the realized volatility: exposure at the cap
+    rows = econ.voltarget_family(r, F, origins, h)
+    capped = np.sqrt(ev.targeting_loss(ev.vol_targeting(r, F["DeepSets"], origins, h)[0]).mean())
+    free = np.sqrt(ev.targeting_loss(ev.vol_targeting(r, F["DeepSets"], origins, h, cap=np.inf)[0]).mean())
+    ds = [x for x in rows if x["model"] == "DeepSets"]
+    assert len(ds) == 2 and all(np.isclose(x["loss_a"], capped) for x in ds) and not np.isclose(capped, free)
+    assert {x["hypothesis"] for x in rows} == {"H1-voltarget", "H2-voltarget"}
 
 
 def test_differential_kurtosis():

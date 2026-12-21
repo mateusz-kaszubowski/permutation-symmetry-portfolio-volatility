@@ -1,7 +1,7 @@
 """Volatility targeting with a limit on leverage and transaction costs (uses saved forecasts only).
 
-Every in-range portfolio is held with exposure e_t = min(sigma* / sigma_hat_t, L_MAX), sigma* = 10% per year, reset every
-h days as in scripts/17_economic_tests.py. Trading the exposure costs c = 10 basis points per unit of |e_t - e_{t-1}|
+Every in-range portfolio is held with exposure e_t = min(sigma* / sigma_hat_t, 2), sigma* = 10% per year, reset every
+h days (pvol.evaluate.vol_targeting, as in scripts/17_economic_tests.py). Trading the exposure costs c = 10 basis points per unit of |e_t - e_{t-1}|
 (the constituents are traded in proportion to the weights, so the turnover of the portfolio equals that of the
 exposure).
 Metrics (averaged over the portfolios): rmse of the monthly log deviation of realized volatility from the target, share
@@ -25,33 +25,14 @@ import pandas as pd  # noqa: E402
 
 from pvol.config import HORIZONS, RESULTS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
-from pvol.evaluate import CLASSICAL, NEURAL, dm_test, group_index, load_run  # noqa: E402
+from pvol.evaluate import (CLASSICAL, NEURAL, dm_test, group_index, load_run, targeting_loss,  # noqa: E402
+                           vol_targeting)
 
 _spec = importlib.util.spec_from_file_location("hyp", Path(__file__).with_name("15_hypotheses.py"))
 hyp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hyp)
 
-TARGET = 0.10
-L_MAX = 2.0
 COST = 0.001  # 10 basis points per unit of exposure traded
-MONTH = 21
-
-
-def managed(r, f, origins, h):
-    """r: (T_all, P) daily returns; f: (T, P) annualized variance forecasts at `origins`. Returns the daily managed
-    returns before costs, the units of exposure traded per day (on the first day after a reset) and the share of capped
-    resets."""
-    reb = np.arange(0, len(origins), h)
-    e = np.minimum(TARGET / np.sqrt(f[reb]), L_MAX)  # exposure at each reset (resets, P)
-    trade = np.abs(np.diff(e, axis=0, prepend=e[:1]))  # no cost for the first position
-    ret, units = [], []
-    for k, t in enumerate(origins[reb]):
-        block = r[t + 1 : t + 1 + h] * e[k]
-        u = np.zeros_like(block)
-        u[0] = trade[k]
-        ret.append(block)
-        units.append(u)
-    return np.concatenate(ret), np.concatenate(units), (e >= L_MAX).mean(0)
 
 
 def sharpe(x):
@@ -72,11 +53,6 @@ def break_even(g, u, g0, u0):
     return (lo + hi) / 2
 
 
-def monthly(x, fn):
-    n = (len(x) // MONTH) * MONTH
-    return fn(x[:n].reshape(-1, MONTH, x.shape[1]))
-
-
 if __name__ == "__main__":
     R = load_panel()["R"].astype(np.float64)
     rows, tests = [], []
@@ -86,15 +62,13 @@ if __name__ == "__main__":
         r = np.column_stack([R[:, q["ids"]] @ np.asarray(q["weights"]) for q in (run["ports"][j] for j in cols)])
         sq = {}
         models = [x for x in CLASSICAL + NEURAL + ["Linear"] if x in run["F"] and np.isfinite(run["F"][x][:, cols]).all()]
-        sim = {m: managed(r, run["F"][m][:, cols] * 252, run["origins"], h) for m in models}
+        sim = {m: vol_targeting(r, run["F"][m][:, cols] * 252, run["origins"], h) for m in models}
         for m, (g, u, capped) in sim.items():
             years = len(g) / 252
-            mv = monthly(g, lambda x: np.sqrt((x**2).mean(1) * 252))
-            sq[m] = (np.log(mv / TARGET) ** 2).mean(1)  # monthly, averaged over the portfolios
+            sq[m] = targeting_loss(g)  # monthly, averaged over the portfolios
             be = 1e4 * break_even(g, u, *sim["EWMA"][:2]) if m != "EWMA" else np.nan
             rows.append(dict(h=h, model=m, band=0.0, cost_bp=1e4 * COST,
-                             rmse_log_monthly=np.sqrt(monthly(g, lambda x: np.log(np.sqrt((x**2).mean(1) * 252)
-                                                                                 / TARGET) ** 2).mean()),
+                             rmse_log_monthly=np.sqrt(sq[m].mean()),
                              capped_share=capped.mean(), turnover_per_year=(u.sum(0) / years).mean(),
                              cost_per_year=(COST * u.sum(0) / years).mean(), sharpe_gross=sharpe(g).mean(),
                              sharpe_net=sharpe(g - COST * u).mean(), break_even_bp=be))
