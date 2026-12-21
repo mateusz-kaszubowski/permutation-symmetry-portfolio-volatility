@@ -28,10 +28,11 @@ def lab(m):
 UNIVERSES = [("ETF", ROOT / "results"), ("Stocks", ROOT / "results_stocks")]  # every table reads both universes
 
 
-def qlike_cells(root, exp="main", tmax=False):
-    """{(h, block): {model: cell}} with QLIKE relative to EWMA; best in bold, 90% MCS members marked with a dagger
-    (with tmax, members of the 90% MCS with the T_max statistic also with a double dagger)."""
-    out = {}
+def qlike_cells(root, exp="main", tmax=False, mcs=True, models=None):
+    """{(h, block): {model: cell}} with QLIKE relative to EWMA; best in bold; with mcs, 90% MCS members marked with a
+    dagger (with tmax, members of the 90% MCS with the T_max statistic also with a double dagger). With models, only
+    these models are kept and the best is chosen among them."""
+    out, with_mcs = {}, mcs
     for h in HORIZONS:
         f, t = root / exp / "tables" / f"losses_h{h}.csv", root / exp / "tables" / f"mcs_h{h}.csv"
         if not f.exists():
@@ -42,16 +43,18 @@ def qlike_cells(root, exp="main", tmax=False):
               else pd.DataFrame(columns=["block", "model"]))
         for b, _ in BLOCKS:
             db = d[d.block == b].set_index("model")
+            if models is not None:
+                db = db[db.index.isin(models)]
             if db.empty:
                 continue
-            mcs = mcs_p[mcs_p.block == b].set_index("model").p_value
+            mcs_set = mcs_p[mcs_p.block == b].set_index("model").p_value
             mcs_max = tm[tm.block == b].set_index("model").p_value if len(tm) else pd.Series(dtype=float)
             best = db.qlike_rel_ewma.min()
             for m, v in db.qlike_rel_ewma.items():
                 cell = f"{v:.3f}"
                 if np.isclose(v, best):
                     cell = f"\\textbf{{{cell}}}"
-                if m in mcs.index and mcs[m] > 0.10:
+                if with_mcs and m in mcs_set.index and mcs_set[m] > 0.10:
                     cell += "$^\\dagger$"
                 if m in mcs_max.index and mcs_max[m] > 0.10:
                     cell += "$^\\ddagger$"
@@ -63,14 +66,17 @@ MAIN_NOTE = ("Bold: best model in the column. $^\\dagger$: member of the 90\\% M
              "Neural forecasts are seed ensembles.")
 
 
-# main text: every classical model, the invariant linear model and the networks (with PortMLP and GBM: supplement)
-MAIN_MODELS = CLASSICAL + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
-                           "SetTransformer", "SetGRU", "EQCov"]
+# classical models of the article (the full list in CLASSICAL: supplement)
+CLASSICAL_MAIN = ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
+# main text: the classical models of the article, the invariant linear model and the networks
+MAIN_MODELS = CLASSICAL_MAIN + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
+                                "SetTransformer", "SetGRU", "EQCov"]
 
 
 def main_table(exp="main", full=False):
     """In-range portfolios, three horizons, both universes (portrait): main text (selected models) or supplement (all)."""
-    cells = {u: qlike_cells(root, exp, tmax=full) for u, root in UNIVERSES}
+    cells = {u: qlike_cells(root, exp, tmax=full, mcs=full, models=None if full else MAIN_MODELS)
+             for u, root in UNIVERSES}
     models = [m for m in CLASSICAL + NEURAL if (full or m in MAIN_MODELS)
               and any(m in c.get((h, "in-range"), {}) for c in cells.values() for h in HORIZONS)]
     first_learned = next(m for m in models if m in NEURAL)
@@ -78,7 +84,7 @@ def main_table(exp="main", full=False):
          "\\caption{Out-of-sample QLIKE relative to EWMA (below 1: better than EWMA), in-range portfolios, "
          "2020--2026. Sym.: " + ("agg.\\ = portfolio aggregates only, " if full else "")
          + "pool.\\ = invariant pooled features, canon.\\ = sorting, arch.\\ = architectural, -- = none. Bold: best in "
-         "the column; $^\\dagger$: in the 90\\% Model Confidence Set."
+         "the column" + ("; $^\\dagger$: in the 90\\% Model Confidence Set." if full else ".")
          + (" $^\\ddagger$: in the 90\\% Model Confidence Set with the $T_{\\max}$ statistic; unlike $T_{\\max}$, the range "
             "statistic does not eliminate models with very noisy losses such as LW (one day ahead LW is "
             "significantly worse than HEAVY in a direct Diebold--Mariano test at the 5\\% level in both universes). One week "
@@ -141,7 +147,7 @@ def perm_table_both(exp="main"):
     L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
          "\\caption{Permutation consistency: range of the log-variance forecast of the same 100 ten-asset portfolios "
          "listed in five orders, median (A) and 99th percentile (B); a range $r$ means that the largest forecast exceeds "
-         "the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts averaged over eight random orderings (B3); ST + pos.: the Set Transformer with positions. Invariant "
+         "the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts averaged over eight random orderings; ST + pos.: the Set Transformer with positions. Invariant "
          "models (range $<10^{-6}$) are not shown.}"
          "\\label{tab:perm}",
          "\\begin{tabular}{lrrrrrr}\\toprule",
@@ -245,20 +251,7 @@ def universe_table(root, name, caption, label, place="t", size="small"):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    universe_table(UNIVERSES[0][1], "universe",
-                   "Investment universe: 54 US-listed ETFs, 19 December 2007 to 18 September 2026. Annualized mean return "
-                   "and volatility averaged over the funds of each class; $\\overline{\\text{corr}}_{\\text{in}}$ "
-                   "($\\overline{\\text{corr}}_{\\text{out}}$): average correlation of daily returns within the class (with "
-                   "other classes).", "tab:universe")
-    universe_table(UNIVERSES[1][1], "universe_stocks",
-                   "Second universe: 122 large US stocks by GICS sector, same sample period and statistics as in "
-                   "Table~\\ref{tab:universe}. The stocks are today's large capitalizations with a complete price history, "
-                   "which explains the high average returns (survivorship bias). Sectors follow GICS with one inconsistency: ADP is "
-                   "labeled Information Technology, its sector before the March 2023 GICS revision (now Industrials), "
-                   "while Mastercard follows the revised classification (Financials); the sector label enters the "
-                   "networks only as an input dummy.", "tab:universe_stocks", place="!htbp", size="footnotesize")
     main_table()
-    blocks_table()
     perm_table_both()
     decision_table()
     print("tables written to", OUT)
