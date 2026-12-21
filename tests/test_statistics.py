@@ -126,6 +126,24 @@ def test_stored_verdicts_follow_rule(path):
     assert list(d.verdict) == expect
 
 
+def test_family_label_of_sensitivity_rows():
+    seeds = "Repetitions with ten seeds (same test days), $h=1$"
+    assert mult.family_label("main", seeds, "H1") == ("sensitivity", "H1: repetition with ten seeds, $h=1$")
+    assert mult.family_label("main", "RQ1: architecture against learned symmetry", "A1: raw inputs") == (
+        "main", "A1: raw inputs")
+
+
+@needs_tables
+@pytest.mark.parametrize("name", ["global_multiplicity", "precision"])
+def test_stored_family_labels_are_unambiguous(name):
+    """Every family names its comparison; the ten-seed repetitions are sensitivity rows, not main families."""
+    d = pd.read_csv(REP / "results" / "main" / "tables" / f"{name}.csv")
+    assert not d.family.isin(["H1", "B3", "B4"]).any()
+    seeds = d[d.family.str.contains("ten seeds")]
+    assert len(seeds) == 15 and (seeds.part == "sensitivity").all()
+    assert sorted(seeds.family.unique()) == [f"{x}: repetition with ten seeds, $h=1$" for x in ("B3", "B4", "H1")]
+
+
 @needs_tables
 def test_stored_global_correction():
     g = pd.read_csv(REP / "results" / "main" / "tables" / "global_multiplicity.csv")

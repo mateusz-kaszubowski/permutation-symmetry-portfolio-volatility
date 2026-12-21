@@ -36,6 +36,16 @@ CHECKS = (("hypotheses_search.csv", ("K3a", "K3b", "K3c", "K14a", "K14b", "K14c"
          ("hypotheses_dropout.csv", ("K10a", "K10b (aux: sorted d0.3 vs MLP)")),
          ("hypotheses_volcorr.csv", ("K15a", "K15b", "K15c")),
          ("hypotheses_sample.csv", ("K17-H1", "K17-C1", "K18-H1", "K18-C1")))
+# sections of the scoreboard that repeat a comparison under other settings, and the family suffix of their rows
+SENSITIVITY = {"Repetitions with ten seeds (same test days), $h=1$": "repetition with ten seeds, $h=1$"}
+
+
+def family_label(part, section, label):
+    """Part and family of a scoreboard row; the rows of a sensitivity section get the part 'sensitivity' and the
+    setting in the family name, so that they cannot be mistaken for the main family of the same comparison."""
+    if section in SENSITIVITY:
+        return "sensitivity", f"{label}: {SENSITIVITY[section]}"
+    return part, label
 
 
 def family_rows(root, fname, flt):
@@ -69,10 +79,13 @@ def bh(p):
 
 if __name__ == "__main__":
     prec, allrows = [], []
-    for part, rows in (("main", sb.ROWS), ("secondary", sb.ROWS_SUPP)):
+    for scoreboard_part, rows in (("main", sb.ROWS), ("secondary", sb.ROWS_SUPP)):
+        section = None
         for lbl, fname, flt, *alt in rows:
             if fname is None:
+                section = lbl
                 continue
+            part, family = family_label(scoreboard_part, section, lbl)
             roots = [(u, r) for u, r in sb.UNIVERSES]
             if alt:
                 roots = [("Stocks", Path(str(sb.BASE) + alt[0]))]
@@ -81,7 +94,7 @@ if __name__ == "__main__":
                 if d is None:
                     continue
                 for r in d.itertuples():
-                    allrows.append(dict(part=part, family=lbl, universe=u, model=r.model, benchmark=r.benchmark,
+                    allrows.append(dict(part=part, family=family, universe=u, model=r.model, benchmark=r.benchmark,
                                         mean_diff=getattr(r, "mean_diff", np.nan), p=r.p, p_holm=r.p_holm,
                                         verdict=r.verdict))
                 if fname == ECONOMIC or "dm" not in d.columns:
@@ -91,7 +104,7 @@ if __name__ == "__main__":
                     e = sb.ewma_loss(root, h)
                     tq = stats.t.ppf(0.975, ewc_df(n_days(root, h)))
                     ef, s = 100 * r.mean_diff / e, 100 * abs(r.mean_diff / r.dm) / e
-                    prec.append(dict(part=part, family=lbl, universe=u, h=h, model=r.model, benchmark=r.benchmark,
+                    prec.append(dict(part=part, family=family, universe=u, h=h, model=r.model, benchmark=r.benchmark,
                                      effect=ef, ci_lo=ef - tq * s, ci_hi=ef + tq * s, halfwidth=tq * s,
                                      mde80=(tq + stats.norm.ppf(0.8)) * s))
     for u, root in sb.UNIVERSES:
