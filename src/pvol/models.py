@@ -5,7 +5,6 @@ portfolio variance over the horizon. Except for EQCov, the forecast is a residua
 EWMA portfolio variance ("base"), so every network starts from the RiskMetrics forecast.
 
 Symmetry classes (w.r.t. a joint permutation of the assets in a portfolio):
-  PortMLP   invariant by construction (sees only portfolio-level aggregates, no constituents)
   MLPConcat not invariant: constituents are concatenated into fixed slots (random order)
   MLPSorted invariant by canonicalisation: slots ordered by descending weight (ties in the weights are broken by
             the input order, so not exactly invariant for equal weights)
@@ -59,17 +58,6 @@ def node_inputs(inp):
 
 
 F_NODE = F_ASSET + F_PORT + F_G
-
-
-# aggregate / non-invariant baselines
-class PortMLP(nn.Module):
-    def __init__(self, hidden=(64, 64), dropout=0.0):
-        super().__init__()
-        self.net = mlp(F_G, hidden, 1, dropout)
-        zero_last(self.net)
-
-    def forward(self, inp):
-        return inp["base"] + self.net(inp["g"]).squeeze(-1)
 
 
 def pad_slots(inp, n_slots, sort_by_weight=False, sort_by_id=False):
@@ -349,7 +337,7 @@ class LinearSet(nn.Module):
 
     drop removes feature groups: "asset" the asset features x_asset, "euler" the Euler contributions
     and the risk-contribution-weighted average, "pairs" the correlation features (c_k and corr(asset, portfolio)),
-    "port" the portfolio-level backcast variances g; port_only keeps only g (a linear PortMLP)."""
+    "port" the portfolio-level backcast variances g; port_only keeps only g."""
 
     def __init__(self, drop=(), port_only=False, **kw):
         super().__init__()
@@ -381,7 +369,6 @@ class LinearSet(nn.Module):
 
 
 MODELS = {
-    "PortMLP": PortMLP,
     "Linear": LinearSet,
     "MLP": MLPConcat,
     "MLP-sorted": lambda **kw: MLPConcat(sort_by_weight=True, **kw),

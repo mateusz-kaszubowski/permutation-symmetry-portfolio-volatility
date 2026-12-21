@@ -31,7 +31,7 @@ def perturbed_output(model, panel, t, S, w, perm, gru_len):
         return model(inp).double(), model(inp_p).double()
 
 
-@pytest.mark.parametrize("name", ["PortMLP", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov", "MLP-sorted", "MLP-idsort", "DeepSetsP", "Linear",
+@pytest.mark.parametrize("name", ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov", "MLP-sorted", "MLP-idsort", "DeepSetsP", "Linear",
                                   "Linear-noasset", "Linear-noeuler", "Linear-nopairs", "Linear-noport", "Linear-portonly"])
 def test_invariant_models(panel, name):
     p, split = panel

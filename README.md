@@ -150,7 +150,7 @@ forecasts.
 - `src/pvol/data.py`: variance proxies, asset features, rolling and EWMA correlations
 - `src/pvol/dataset.py`: GPU panel, random portfolio sampler, features, time splits
 - `src/pvol/portfolios.py`: fixed evaluation portfolios and portfolio blocks
-- `src/pvol/models.py`: portfolio-level MLP, MLP, GRU, sorted MLP, Deep Sets, PE-Net, Set Transformer (with and without position embeddings), Set-GRU, EQ-Cov, linear set model
+- `src/pvol/models.py`: MLP, GRU, sorted MLP, Deep Sets, PE-Net, Set Transformer (with and without position embeddings), Set-GRU, EQ-Cov, linear set model
 - `src/pvol/train.py`: QLIKE training with EMA weights and early stopping
 - `src/pvol/experiment.py`: expanding-window protocol, one refit per test year
 - `src/pvol/baselines.py`, `src/pvol/baselines_range.py`: classical benchmarks

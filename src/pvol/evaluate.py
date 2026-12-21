@@ -1,4 +1,4 @@
-"""Forecast evaluation: losses, Diebold-Mariano tests, VaR backtests."""
+"""Forecast evaluation: losses, Diebold-Mariano tests, VaR backtests, volatility targeting."""
 import glob
 import re
 from pathlib import Path
@@ -13,10 +13,10 @@ from .portfolios import load
 # LogHAR-X and HEAVY: range-based benchmarks (scripts/26_range_benchmarks.py)
 CLASSICAL = ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
 # Linear: learned benchmark on the information of the networks
-NEURAL = ["PortMLP", "Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
+NEURAL = ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
           "SetGRU", "EQCov"]
 # MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios)
-INVARIANT = {"PortMLP", "Linear", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
+INVARIANT = {"Linear", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
 Y_FLOOR = 1e-12
 
 
@@ -115,6 +115,38 @@ def bootstrap_block(T, h):
     """Mean block length of the stationary bootstrap: T^(1/3), at least h (the loss differentials of h-day targets
     are autocorrelated up to lag h - 1) and at least 5."""
     return max(5, h, int(round(T ** (1 / 3))))
+
+
+# volatility targeting
+VT_TARGET = 0.10  # target volatility per year
+VT_LEVERAGE = 2.0  # largest exposure
+MONTH = 21
+
+
+def vol_targeting(r, f, origins, h, target=VT_TARGET, cap=VT_LEVERAGE):
+    """r: (T_all, P) daily returns; f: (T, P) annualized variance forecasts at `origins`. The exposure
+    e = min(target / sqrt(f), cap) is reset every h origins and held for h days. Returns the daily managed returns, the
+    units of exposure traded per day (on the first day after a reset; none for the first position) and the share of
+    capped resets per portfolio."""
+    reb = np.arange(0, len(origins), h)
+    e = np.minimum(target / np.sqrt(f[reb]), cap)  # (resets, P)
+    trade = np.abs(np.diff(e, axis=0, prepend=e[:1]))
+    ret, units = [], []
+    for k, t in enumerate(origins[reb]):
+        block = r[t + 1 : t + 1 + h] * e[k]
+        u = np.zeros_like(block)
+        u[0] = trade[k]
+        ret.append(block)
+        units.append(u)
+    return np.concatenate(ret), np.concatenate(units), (e >= cap).mean(0)
+
+
+def targeting_loss(g, target=VT_TARGET):
+    """Squared log deviation of the realized volatility of each complete month of g (days x portfolios) from the
+    target, averaged over the portfolios: one value per month."""
+    n = (len(g) // MONTH) * MONTH
+    mv = np.sqrt((g[:n].reshape(-1, MONTH, g.shape[1]) ** 2).mean(1) * 252)
+    return (np.log(mv / target) ** 2).mean(1)
 
 
 # VaR backtests (h = 1)

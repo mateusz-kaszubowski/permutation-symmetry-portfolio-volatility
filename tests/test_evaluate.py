@@ -8,6 +8,25 @@ from scipy import stats
 from pvol import evaluate as ev
 
 
+def test_vol_targeting_caps_the_exposure_and_counts_the_trades():
+    r = np.ones((12, 1)) * 0.01
+    f = np.array([[0.04], [0.04], [0.0001], [0.0001]])  # target 0.10: exposure 0.5, then capped at 2
+    origins = np.array([0, 2, 4, 6])
+    ret, units, capped = ev.vol_targeting(r, f, origins, 2)
+    assert np.allclose(ret[:, 0], [0.005, 0.005, 0.02, 0.02])
+    assert np.allclose(units[:, 0], [0.0, 0.0, 1.5, 0.0]) and np.isclose(capped[0], 0.5)
+    ret, _, capped = ev.vol_targeting(r, f, origins, 2, cap=np.inf)
+    assert np.allclose(ret[:, 0], [0.005, 0.005, 0.1, 0.1]) and capped[0] == 0
+
+
+def test_targeting_loss_is_the_monthly_squared_log_deviation():
+    g = np.full((45, 2), 0.10 / np.sqrt(252))  # realized volatility exactly 10% a year in portfolio 0
+    g[:, 1] *= 2  # 20% in portfolio 1
+    loss = ev.targeting_loss(g)
+    assert loss.shape == (2,)  # two complete months of 21 days, the rest is dropped
+    assert np.allclose(loss, np.log(2) ** 2 / 2)
+
+
 def test_qlike_minimum_at_target():
     y = np.array([0.5, 1.0, 2.0])
     assert np.allclose(ev.qlike(y, y), 0)

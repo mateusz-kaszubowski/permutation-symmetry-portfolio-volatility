@@ -16,7 +16,6 @@ from pvol.dataset import SEQ_MARGIN, PanelGPU, Split, year_bounds  # noqa: E402
 from pvol.train import train_model  # noqa: E402
 
 GRIDS = {
-    "PortMLP": [dict(hidden=(32, 32)), dict(hidden=(64, 64)), dict(hidden=(128, 128)), dict(hidden=(64, 64, 64))],
     "MLP": [dict(hidden=(256,), dropout=0.1), dict(hidden=(512, 256), dropout=0.1),
             dict(hidden=(512, 256), dropout=0.3), dict(hidden=(256, 256), dropout=0.3)],
     "MLP-sorted": [dict(hidden=(256,), dropout=0.1), dict(hidden=(512, 256), dropout=0.1),
@@ -61,6 +60,8 @@ if __name__ == "__main__":
     recs = [json.loads(line) for line in log_path.read_text().splitlines()]
     best = {}
     for r in recs:
+        if r["model"] not in GRIDS:  # a model tuned by an earlier version of the grids
+            continue
         if r["model"] not in best or r["best_val"] < best[r["model"]]["best_val"]:
             best[r["model"]] = r
     (out_dir / "best_hp.json").write_text(json.dumps({k: v["hp"] for k, v in best.items()}, indent=1))
