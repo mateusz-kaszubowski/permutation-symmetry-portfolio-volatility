@@ -184,11 +184,10 @@ def n_less(d):
 # groups: each adds the numbers of one part of the text ----------------------------------------------------------------
 def group_h1(ctx, N):
     """H1: decided pairs and the differences of the symmetric networks from their counterparts."""
-    for u in UNIV:
-        d = ctx.t(u, "hypotheses.csv")
-        for h in (1, 5, 22):
-            N.count(f"H1.{u}.h{h}.decided", n_more(sel(d, hypothesis="H1", h=h, block="in-range")), "num", "word")
-        N[f"H1.{u}.h1.gap"] = fmt_range([float(ppd(ctx.rel(u, 1, COUNTERPART[m]), ctx.rel(u, 1, m))) for m in SYM], 1)
+    d = ctx.t("stocks", "hypotheses.csv")
+    N.count("H1.stocks.h1.decided", n_more(sel(d, hypothesis="H1", h=1, block="in-range")), "word")
+    N["H1.stocks.h1.gap"] = fmt_range([float(ppd(ctx.rel("stocks", 1, COUNTERPART[m]), ctx.rel("stocks", 1, m)))
+                                       for m in SYM], 1)
 
 
 def group_overall(ctx, N):
@@ -199,8 +198,7 @@ def group_overall(ctx, N):
         for h, models in quoted[u].items():
             for m in models:
                 N[f"loss.{u}.h{h}.{m}"] = fmt(ctx.rel(u, h, m), 3)
-        for h in (1, 22):
-            N[f"overall.{u}.h{h}.sym"] = fmt_range([ctx.rel(u, h, m) for m in SYM], 3)
+        N[f"overall.{u}.h1.sym"] = fmt_range([ctx.rel(u, 1, m) for m in SYM], 3)
         best = min(ctx.rel(u, 22, m) for m in CLASSICAL)
         N[f"overall.{u}.h22.gap"] = fmt_range([100 * (ctx.rel(u, 22, m) - best) for m in SYM], 1)
     N["overall.stocks.h5.sym"] = fmt_range([ctx.rel("stocks", 5, m) for m in SYM], 3)
@@ -269,11 +267,10 @@ def group_rq2(ctx, N):
     b1 = sel(ctx.t("stocks", "hypotheses_routes.csv"), hypothesis="B1a")
     N["B1.stocks.gap"] = fmt_range([100 * (ctx.lev("stocks", 5, b) - ctx.lev("stocks", 5, m))
                                     for m, b in zip(b1.model, b1.benchmark)], 1)
+    main = {u: sel(ctx.t(u, "hypotheses_routes.csv"), hypothesis="B2", block="in-range, main design") for u in UNIV}
+    N.count("B2.main.decided", same(n_more(main[u]) for u in UNIV), "none")
+    N.count("B2.main.n", same(len(main[u]) for u in UNIV), "word")
     for u in UNIV:
-        d = ctx.t(u, "hypotheses_routes.csv")
-        main = sel(d, hypothesis="B2", block="in-range, main design")
-        N.count(f"B2.{u}.main.decided", n_more(main), "none")
-        N.count(f"B2.{u}.main.n", len(main), "word")
         for m in ("MLP-sorted-RAW", "MLP-RAW", "MLP-sorted-P50", "MLP-P50"):
             N[f"B2.{u}.{m}"] = fmt(ctx.lev(u, 5, m), 3)
     b2 = sel(ctx.t("stocks", "hypotheses_routes.csv"), hypothesis="B2", block="in-range, pool 50")
@@ -494,7 +491,218 @@ def group_models(ctx, N):
     N["tuning.val.pairs"] = thousands(round(ew.pairs, -2))
 
 
-GROUPS = [group_h1, group_overall, group_rq1, group_rq2, group_rq3, group_tests, group_other, group_econ, group_discussion, group_models]
+def score(d):
+    """'k/n': comparisons decided in favor of the first model out of those tested."""
+    return f"{n_more(d)}/{len(d)}"
+
+
+def group_outcomes(ctx, N):
+    """Outcomes of every hypothesis and check (Table S1 of the supplement)."""
+    def t(u, name):
+        return ctx.t(u, name)
+
+    for u in UNIV:
+        hyp = t(u, "hypotheses.csv")
+        N[f"S1.H1.{u}.h1"] = score(sel(hyp, hypothesis="H1", h=1, block="in-range"))
+        N[f"S1.H1.{u}.long"] = same(score(sel(hyp, hypothesis="H1", h=h, block="in-range")) for h in (5, 22))
+        N[f"S1.H2.{u}"] = score(sel(hyp, hypothesis="H2", block="in-range"))
+        N[f"S1.H2norange.{u}"] = score(sel(t(u, "hypotheses_h2norange.csv"), hypothesis="H2", h=1, block="in-range"))
+        cond = t(u, "hypotheses_conditions.csv")
+        N[f"S1.A1.{u}"] = score(sel(cond, hypothesis="A1"))
+        for pool in (50, 500):
+            N[f"S1.A2.{u}.p{pool}"] = score(sel(cond, hypothesis="A2", block=f"in-range, pool {pool}"))
+        N[f"S1.A3.{u}"] = score(sel(cond, hypothesis="A3"))
+        r = t(u, "hypotheses_routes.csv")
+        N[f"S1.A4.{u}.main"] = score(sel(r, hypothesis="A4", block="in-range, main design"))
+        N[f"S1.A4.{u}.pools"] = score(sel(r, hypothesis="A4", block=["in-range, pool 50", "in-range, pool 500"]))
+        N[f"S1.B1.{u}"] = score(sel(r, hypothesis="B1a"))
+        N[f"S1.B2.{u}.main"] = score(sel(r, hypothesis="B2", block="in-range, main design"))
+        N[f"S1.B2.{u}.raw"] = score(sel(r, hypothesis="B2", block="in-range, raw inputs"))
+        N[f"S1.B2.{u}.pools"] = score(sel(r, hypothesis="B2", block=["in-range, pool 50", "in-range, pool 500"]))
+        for h in (1, 5):
+            N[f"S1.B3.{u}.h{h}"] = score(sel(r, hypothesis="B3", h=h))
+        N[f"S1.A1pairs.{u}"] = score(sel(r, hypothesis="A1-pairs"))
+        lin = t(u, "hypotheses_linear.csv")
+        N[f"S1.C1.{u}"] = score(sel(lin, hypothesis="C1"))
+        N[f"S1.C3.{u}.h1"] = score(sel(lin, hypothesis="C3", h=1))
+        N[f"S1.C3.{u}.long"] = same(score(sel(lin, hypothesis="C3", h=h)) for h in (5, 22))
+        N[f"S1.C2.{u}"] = score(sel(t(u, "hypotheses_raw.csv"), hypothesis="C2"))
+        for g, name in (("G1a", "N"), ("G1b", "ls"), ("G1c", "unseen")):
+            N[f"S1.G1.{u}.{name}"] = score(sel(hyp, hypothesis=g))
+        N[f"S1.G2.{u}"] = score(sel(hyp, hypothesis="G2"))
+        N[f"S1.RF.{u}.h1"] = score(sel(t(u, "hypotheses_RF.csv"), hypothesis="H1", h=1))
+        search = t(u, "hypotheses_search.csv")
+        N[f"S1.K4a.{u}"] = score(sel(search, hypothesis="K4a"))
+        N[f"S1.K4b.{u}"] = score(sel(search, hypothesis="K4b"))
+        N[f"S1.K14.{u}.h1"] = score(sel(search, hypothesis="K14a", h=1))
+        N[f"S1.K7.{u}"] = same(score(sel(t(u, "hypotheses_checks.csv"), hypothesis="K7", h=h)) for h in (1, 5, 22))
+        N[f"S1.K10.{u}"] = score(sel(t(u, "hypotheses_dropout.csv"), hypothesis="K10a"))
+        N[f"S1.K12.{u}.h1"] = score(sel(t(u, "hypotheses_raw.csv"), hypothesis="K12-H1", h=1))
+    for h in (1, 5):
+        N[f"S1.B4.h{h}"] = score(sel(ctx.t("stocks54", "hypotheses_routes.csv"), hypothesis="B4", h=h))
+    lin = ctx.t("stocks", "hypotheses_linear.csv")
+    N["S1.K1.H1"] = score(sel(lin, hypothesis="K1-H1"))
+    N["S1.K1.B3"] = score(sel(lin, hypothesis="K1-B3"))
+    N["S1.K1.B4"] = score(sel(ctx.t("stocks54", "hypotheses_linear.csv"), hypothesis="K1-B4"))
+    N["S1.P2.etf.h5"] = score(sel(ctx.t("etf", "hypotheses_P2.csv"), hypothesis="H1", h=5))
+    N["S1.P2.stocks.h1"] = score(sel(ctx.t("stocks", "hypotheses_P2.csv"), hypothesis="H1", h=1))
+    N["S1.K2.H2"] = str(sum(n_more(sel(ctx.t(u, f), hypothesis="H2", block="in-range")) for u in UNIV
+                            for f in ("hypotheses_P2.csv", "hypotheses_RF.csv")))
+    N["S1.K3"] = str(sum(n_more(sel(ctx.t(u, "hypotheses_search.csv"), hypothesis=["K3a", "K3b", "K3c"])) for u in UNIV))
+    N["S1.K14.rest"] = str(sum(n_more(sel(ctx.t(u, "hypotheses_search.csv"), hypothesis=["K14b", "K14c"]))
+                               for u in UNIV))
+    N["S1.K17.h1"] = score(sel(ctx.t("stocks", "hypotheses_sample.csv"), hypothesis="K17-H1", h=1))
+    noasset = [100 * (ctx.lev(u, h, "Linear-noasset") - ctx.lev(u, h, "Linear")) for u in UNIV for h in (1, 5, 22)]
+    N["S1.K6.max"] = fmt(max(noasset), 0)
+    # protocols change H1 by at most this many pairs (main text)
+    change = []
+    for f in ("hypotheses_P2.csv", "hypotheses_RF.csv"):
+        for u in UNIV:
+            alt = sel(ctx.t(u, f), hypothesis="H1")
+            for h in sorted(set(alt.h)):
+                main = sel(ctx.t(u, "hypotheses.csv"), hypothesis="H1", h=h, block="in-range")
+                change.append(abs(n_more(sel(alt, h=h)) - n_more(main)))
+    N.count("protocols.H1.change", max(change), "word")
+
+
+def wide_logs(ctx, u):
+    return {h: tuning(ctx, name, u) for h, name in ((5, "tuning_log_wide.jsonl"), (1, "tuning_log_wide_h1.jsonl"),
+                                                     (22, "tuning_log_wide_h22.jsonl"))}
+
+
+def group_supplement(ctx, N):
+    """Numbers quoted in the prose of the supplement."""
+    s = ctx.t("etf", "ewc_size.csv")
+    T = s.groupby("h")["T"].first()
+    N["targets.h1"] = thousands(T[1])
+    N["targets.h5.weeks"] = fmt(T[5] / 5, 0)
+    boot = s[s.process.str.startswith("bootstrap")].set_index("h")
+    N["size.boot.h5"] = fmt_range(100 * boot.loc[5, ["size_main", "size_nw"]], 0)
+    g = ctx.t("etf", "global_multiplicity.csv")
+    bh = g[(g.part == "main") & (g.family == "H1: symmetric vs counterpart, $h=1$") & (g.universe == "Stocks")]
+    N.count("global.bh.H1.stocks.h1", int((bh.p_global_bh < 0.05).sum()), "word")
+    ex = sel(ctx.t("stocks", "hypotheses_excl_year.csv"), hypothesis="H1", h=1)
+    N.count("excl.H1.stocks.h1", same(n_more(b) for _, b in ex.groupby("block")), "word")
+    spa = ctx.t("etf", "spa.csv")
+    fwd = spa[spa.direction.str.startswith("networks") & (spa.h == 1)]
+    N.count("spa.etf.h1", int((fwd.p_consistent < 0.05).sum()), "word")
+    N.count("spa.etf.h5", int(N["spa.etf.h5"]), "word")
+    N.count("spa.stocks.h5", int(N["spa.stocks.h5"]), "word")
+    sg = sel(ctx.t("stocks", "seed_signs.csv"), h=1)
+    N["seeds.stocks.h1.decided"] = fmt_range(100 * sg.share_decided, 0)
+    pr = {u: ctx.t(u, "protocols.csv") for u in UNIV}
+    pB = pd.concat([pr[u].B - pr[u]["main"] for u in UNIV]).abs()
+    N["protocol.B.max"] = fmt(100 * pB.max(), 1)
+    for h in (1, 22):
+        rf = pd.concat([(pr[u].refit - pr[u]["main"])[pr[u].h == h] for u in UNIV]).abs()
+        N[f"protocol.RF.h{h}.max"] = fmt(100 * rf.max(), 1)
+    N.count("protocol.B.etf.h5", n_more(sel(ctx.t("etf", "hypotheses_P2.csv"), hypothesis="H1", h=5)), "none")
+    N.count("protocol.B.stocks.h1", n_more(sel(ctx.t("stocks", "hypotheses_P2.csv"), hypothesis="H1", h=1)), "word")
+    for u in UNIV:
+        N.count(f"protocol.RF.{u}.h1", n_more(sel(ctx.t(u, "hypotheses_RF.csv"), hypothesis="H1", h=1)), "word")
+    ys = {u: ctx.t(u, "yearly_summary.csv") for u in UNIV}
+    pairs = [sel(ys[u], h=h, model=m).years_model_better.item() for u in UNIV for h in (1, 5)
+             for m in ("PENet", "SetGRU") if (u, h, m) != ("etf", 5, "PENet")]
+    N.count("yearly.pairs.min", min(pairs), "word")
+    N.count("yearly.pairs.max", max(pairs), "word")
+    N.count("yearly.PENet.etf.h5", sel(ys["etf"], h=5, model="PENet").years_model_better.item(), "word")
+    N.count("yearly.Linear.HEAVY.h22", same(sel(ys[u], h=22, model="Linear", benchmark="HEAVY").years_model_better.item()
+                                            for u in UNIV), "word")
+    for u in UNIV:
+        best = ys[u][(ys[u].h == 22) & (ys[u].model == "Linear") & (ys[u].benchmark != "HEAVY")]
+        N.count(f"yearly.Linear.best.{u}", best.years_model_better.item(), "word")
+    # K3 and K14: the broader search
+    imp, changed, gap1, gap22 = [], 0, [], []
+    for u in UNIV:
+        w = wide_logs(ctx, u)
+        for m, x in w[5].groupby("model"):
+            v0 = x[x.config == 0].val.item()
+            imp.append(100 * (v0 - x.val.min()) / v0)
+        sel5 = w[5].loc[w[5].groupby("model").val.idxmin()].set_index("model").config
+        for h, gap in ((1, gap1), (22, gap22)):
+            for m, x in w[h].groupby("model"):
+                best = x.loc[x.val.idxmin()]
+                if best.config != sel5[m]:
+                    changed += 1
+                    gap.append(100 * (x[x.config == sel5[m]].val.item() / best.val - 1))
+    N["K3.val.gain"] = fmt_range(imp, 1)
+    N["K14.changed"] = str(changed)
+    N["K14.n"] = str(sum(len(set(wide_logs(ctx, u)[h].model)) for u in UNIV for h in (1, 22)))
+    N["K14.h1.gap.max"] = fmt(max(gap1), 1)
+    N["K14.h22.gap"] = fmt_range(gap22, 1)
+    N["K14.h22.gap.max"] = fmt(max(gap22), 1)
+    tc = pd.read_csv(ctx.root("etf") / "tuning" / "tuning_check.csv")
+    N["tuning.same"], N["tuning.n"] = str(int(tc.same.sum())), str(len(tc))
+    gaps = tc.gap_pct.sort_values()
+    N["tuning.gap.rest"], N["tuning.gap.max"] = fmt(gaps.iloc[-2], 2), fmt(gaps.iloc[-1], 1)
+    for u in UNIV:
+        N[f"K4.{u}.idsort"] = fmt(ctx.lev(u, 5, "MLP-idsort-RAW"), 3)
+        st = ctx.t(u, "sorted_ties.csv")
+        st = st.set_index(st.columns[0])
+        N[f"K5.{u}.median"] = fmt(100 * math.expm1(st.loc["mean", "median"]), 0)
+    k7 = {u: sel(ctx.t(u, "hypotheses_checks.csv"), hypothesis="K7", h=1).diff_pp for u in UNIV}
+    N["K7.etf.h1"] = fmt_range(-k7["etf"], 1)
+    N["K7.stocks.h1"] = fmt_range(-k7["stocks"], 1)
+    mv = pd.concat([ctx.t(u, "minvar_check_summary.csv") for u in UNIV])
+    N["K9.change.max"] = ceil_fmt(mv.change_pp.abs().max(), 2)
+    etf = ctx.t("etf", "minvar_check_summary.csv").set_index("model").vol_best.drop("LW")
+    N["K9.etf.spread"] = ceil_fmt(etf.max() - etf.min(), 2)
+    for u in UNIV:
+        eq = ctx.t(u, "minvar_check_summary.csv").set_index("model").change_pp["EQCov"]
+        N[f"K11.{u}"] = signed(eq, 3) if u == "stocks" else fmt(eq, 3)
+    d = ctx.t("stocks", "hypotheses_dropout.csv")
+    N.count("K10.stocks.decided", n_more(sel(d, hypothesis="K10a")), "word")
+    N.count("K10.stocks.n", len(sel(d, hypothesis="K10a")), "word")
+    for u, k in (("stocks", "K17"), ("etf", "K18")):
+        x = sel(ctx.t(u, "hypotheses_sample.csv"), hypothesis=f"{k}-H1")
+        N[f"{k}.n"] = thousands(same(x.n_portfolios))
+        if u == "stocks":
+            N[f"{k}.n.in"] = thousands(same(x.n_in_range))
+    cond = {u: ctx.t(u, "conditions_levels.csv").set_index("model").qlike_rel_ewma_in_range for u in UNIV}
+    raw = {u: [100 * (cond[u][f"{m}-RAW"] - cond[u][m]) for m in ("DeepSets", "PENet", "SetTransformer", "SetGRU")]
+           + [100 * (ctx.lev(u, 5, "DeepSetsP-RAW") - ctx.lev(u, 5, "DeepSetsP"))] for u in UNIV}
+    N["C2.etf.sym.loss.max"] = fmt(max(raw["etf"]), 1)
+    N["C2.stocks.sym.loss"] = fmt_range([x for x in raw["stocks"] if x > 0], 1)
+    N.count("C2.etf.decided", n_more(sel(ctx.t("etf", "hypotheses_raw.csv"), hypothesis="C2")), "Word")
+    # early stops one week ahead in the ETF universe: the test years in which EQ-Cov keeps epoch 1 or 2 (seed 0)
+    lc = ctx.t("etf", "learning_curves.csv")
+    lc = lc[lc.model == "EQCov"]
+    kept = lc.loc[lc.groupby("year").rel_val.idxmin()]
+    years = sorted(int(y) for y in kept[kept.epoch <= 2].year)
+    N["early.years"] = " and ".join(str(y) for y in years)
+    N["early.val.years"] = " and ".join(str(y - 1) for y in years)
+    diag = ctx.t("etf", "eqcov_diagnostics_h5.csv")
+    diag = diag[diag.date.str[:4].astype(int).isin(years)]
+    N["early.EQCov.pi"] = fmt(100 * diag.pi_ewma.mean(), 0)
+    yl = ctx.t("etf", "yearly_levels.csv")
+    yl = yl[(yl.h == 5) & (yl.model == "EQCov") & yl.year.isin(years)]
+    N["early.EQCov.loss"] = fmt(100 * (1 - yl.qlike_rel_ewma.mean()), 0)
+    # volatility targeting with costs
+    v = {u: ctx.t(u, "voltarget_costs.csv") for u in UNIV}
+    base = {u: v[u][(v[u].h == 1) & (v[u].cost_bp == 10) & (v[u].band == 0)].set_index("model") for u in UNIV}
+    for u in UNIV:
+        lo, hi = fmt_range(base[u].turnover_per_year[SYM], 0).split("--")
+        N[f"turnover.{u}.sym.lo"], N[f"turnover.{u}.sym.hi"] = lo, hi
+    for m in ("EWMA", "HEAVY"):
+        lo, hi = N[f"turnover.{m}"].split("--")
+        N[f"turnover.{m}.lo"], N[f"turnover.{m}.hi"] = lo, hi
+    # value-at-risk
+    g = pd.concat([ctx.t(u, "var_h1.csv") for u in UNIV])
+    g = g[g.alpha == 0.01]
+    N["var.gauss.hit.lo"], N["var.gauss.hit.hi"] = fmt(100 * g.hit_rate.min(), 1), fmt(100 * g.hit_rate.max(), 1)
+    N["var.gauss.uc"] = fmt_range(100 * g.rej_uc, 0)
+    f = pd.concat([ctx.t(u, "var_t_fhs.csv") for u in UNIV])
+    for kind in ("t", "FHS"):
+        x = f[f.kind == kind].hit_rate
+        N[f"var.{kind}.hit.lo"], N[f"var.{kind}.hit.hi"] = fmt(100 * x.min(), 1), fmt(100 * x.max(), 1)
+    fhs = f[f.kind == "FHS"]
+    N["var.fhs.green"] = fmt_range(100 * fhs.green, 0)
+    N["var.fhs.red.max"] = fmt(100 * fhs.red.max(), 1)
+    N["var.es.max"] = fmt(100 * f.z2_reject_share.max(), 1)
+
+
+GROUPS = [group_h1, group_overall, group_rq1, group_rq2, group_rq3, group_tests, group_other, group_econ, group_discussion, group_models, group_outcomes,
+          group_supplement]
 
 
 def build(ctx=None, groups=None):
