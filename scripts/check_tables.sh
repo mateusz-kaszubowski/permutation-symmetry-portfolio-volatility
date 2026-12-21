@@ -21,5 +21,5 @@ if [ "$1" = --update ]; then
     sums > replication/tables.sha256
     echo "checksums of $(wc -l < replication/tables.sha256) tables written"
 else
-    diff <(sums) replication/tables.sha256 && echo "all tables reproduced"
+    diff <(sums) <(tr -d '\r' < replication/tables.sha256) && echo "all tables reproduced"
 fi
