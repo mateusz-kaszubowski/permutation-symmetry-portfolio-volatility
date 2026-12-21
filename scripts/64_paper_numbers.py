@@ -205,7 +205,9 @@ def group_overall(ctx, N):
         N[f"overall.{u}.h22.gap"] = fmt_range([100 * (ctx.rel(u, 22, m) - best) for m in SYM], 1)
     N["overall.stocks.h5.sym"] = fmt_range([ctx.rel("stocks", 5, m) for m in SYM], 3)
     N["overall.ewmaopt.long"] = fmt_range([ctx.rel(u, h, "EWMA-opt") for u in UNIV for h in (5, 22)], 3)
-    N.count("H2.n", sum(len(sel(ctx.t(u, "hypotheses.csv"), hypothesis="H2", block="in-range")) for u in UNIV), "word")
+    n = {f: sum(len(sel(ctx.t(u, "hypotheses.csv"), hypothesis=f, block="in-range")) for u in UNIV) for f in ("H1", "H2")}
+    N.count("H2.n", n["H2"], "word")
+    N.count("H1H2.n", same(n.values()), "word")
     N.count("H2norange.h1.decided", same(n_more(sel(ctx.t(u, "hypotheses_h2norange.csv"), hypothesis="H2", h=1,
                                                     block="in-range")) for u in UNIV), "word")
 
@@ -297,6 +299,7 @@ def group_rq2(ctx, N):
             "word")
     gaps = [100 * (ctx.rel("stocks", 1, COUNTERPART[m]) - ctx.rel("stocks", 1, m)) for m in SYM]
     N["H1.stocks.h1.gap.bound"] = ceil_fmt(max(gaps) + 1e-9, 0)
+    N["H1.stocks.h1.gap.bound.word"] = word(int(N["H1.stocks.h1.gap.bound"]))
 
 
 def group_rq3(ctx, N):
@@ -427,7 +430,71 @@ def group_econ(ctx, N):
     N["time.GJR"] = fmt_range([c[u]["GJR"] / 1000 for u in UNIV], 0)
 
 
-GROUPS = [group_h1, group_overall, group_rq1, group_rq2, group_rq3, group_tests, group_other, group_econ]
+def group_discussion(ctx, N):
+    """Discussion: losses when an aid is removed, distance from the anchor, gap one month ahead, parameter ratios."""
+    cond = {u: ctx.t(u, "conditions_levels.csv").set_index("model").qlike_rel_ewma_in_range for u in UNIV}
+    mlp = [float(ppd(cond[u][f"MLP-{c}"], cond[u]["MLP"])) for u in UNIV for c in ("RAW", "P50")]
+    N["aids.MLP.min"], N["aids.MLP.max"] = fmt(min(mlp), 1), fmt(max(mlp), 1)
+    N["aids.GRU.max"] = fmt(max(float(ppd(cond[u][f"GRU-{c}"], cond[u]["GRU"])) for u in UNIV for c in ("RAW", "P50")), 0)
+    N["aids.PENet.max"] = fmt(max(float(ppd(cond[u][f"PENet-{c}"], cond[u]["PENet"])) for u in UNIV
+                                  for c in ("RAW", "P50")), 1)
+    N["A1.MLP.loss"] = fmt_range([float(ppd(cond[u]["MLP-RAW"], cond[u]["MLP"])) for u in UNIV], 1)
+    a = pd.concat([ctx.t(u, "anchor_distance.csv") for u in UNIV])
+    nets, lin = a[a.model != "Linear"], a[a.model == "Linear"]
+    N["anchor.sd.nets"] = fmt_range(nets.sd_ensemble, 2)
+    N["anchor.sd.Linear"] = fmt_range(lin.sd_ensemble, 2)
+    N["anchor.corr"] = fmt_range(nets.corr_linear, 2)
+    N["anchor.sd.diff"] = fmt_range(nets.sd_minus_linear, 2)
+    gap = []
+    for u in UNIV:
+        best = min(ctx.rel(u, 22, m) for m in CLASSICAL)
+        gap += [100 * (ctx.rel(u, 22, m) - best) for m in SYM]
+    N["overall.h22.gap"] = fmt_range(gap, 0)
+    ratio = []
+    for u in UNIV:
+        c = ctx.t(u, "compute_cost.csv").set_index("model").params
+        ratio += [c[COUNTERPART[m]] / c[m] for m in SYM]
+    N["params.ratio"] = fmt(min(ratio), 0)
+    N["params.ratio.max"] = fmt(max(ratio), 0)
+
+
+def tuning(ctx, name, u="etf"):
+    """A tuning log: one record per model and configuration."""
+    lines = (ctx.root(u) / "tuning" / name).read_text(encoding="utf-8").splitlines()
+    return pd.DataFrame([json.loads(x) for x in lines if x.strip()])
+
+
+def group_models(ctx, N):
+    """Data cross-check, the selected hyper-parameters and their validation losses on the tuning fold."""
+    big = pd.concat([pd.read_csv(ctx.root(u) / "descriptives" / "data_crosscheck.csv") for u in UNIV]).big_ret_diff
+    N["crosscheck.big.max"] = ceil_fmt(100 * big.max(), 1)
+    best = json.loads((ctx.root("etf") / "tuning" / "best_hp.json").read_text())
+    N["hp.MLP.hidden"] = " and ".join(str(x) for x in best["MLP"]["hidden"])
+    N["hp.MLP.dropout"] = fmt(best["MLP"]["dropout"], 1)
+    N["hp.MLP-sorted.dropout"] = fmt(best["MLP-sorted"]["dropout"], 1)
+    N["hp.GRU.width"] = str(best["GRU"]["d_hidden"])
+    N["hp.DeepSets.width"] = str(best["DeepSets"]["d"])
+    N["hp.PENet.width"] = str(best["PENet"]["d"])
+    N.count("hp.PENet.layers", best["PENet"]["n_layers"], "word")
+    N["hp.SetTransformer.width"] = str(best["SetTransformer"]["d"])
+    N.count("hp.SetTransformer.layers", best["SetTransformer"]["n_layers"], "word")
+    N["hp.SetGRU.width"] = str(best["SetGRU"]["d"])
+    N["hp.EQCov.width"] = str(best["EQCov"]["d"])
+    N.count("hp.EQCov.layers", best["EQCov"]["n_layers"], "word")
+    N["hp.EQCov.emb"] = str(best["EQCov"]["k_emb"])
+    log = tuning(ctx, "tuning_log.jsonl")
+    chosen = log[[hp == best[m] for m, hp in zip(log.model, log.hp)]].set_index("model").best_val
+    nets = chosen[["MLP", "GRU"] + SYM]
+    N["tuning.val.min"], N["tuning.val.max"] = fmt(nets.min(), 3), fmt(nets.max(), 3)
+    srt = log[log.model == "MLP-sorted"]
+    alt = srt[[hp == {**best["MLP-sorted"], "dropout": best["MLP"]["dropout"]} for hp in srt.hp]].best_val.item()
+    N["tuning.MLP-sorted.gap"] = fmt(alt - chosen["MLP-sorted"], 4)
+    ew = pd.read_csv(ctx.root("etf") / "tuning" / "ewma_validation.csv").iloc[0]
+    N["tuning.val.EWMA"] = fmt(ew.qlike, 3)
+    N["tuning.val.pairs"] = thousands(round(ew.pairs, -2))
+
+
+GROUPS = [group_h1, group_overall, group_rq1, group_rq2, group_rq3, group_tests, group_other, group_econ, group_discussion, group_models]
 
 
 def build(ctx=None, groups=None):
