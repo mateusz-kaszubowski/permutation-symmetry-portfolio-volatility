@@ -139,4 +139,6 @@ $PY scripts/09_figures.py
 $PY scripts/53_forest_plot.py
 $PY scripts/54_learning_curves.py
 $PY scripts/46_supplement_tables.py
+# numbers quoted in the text; their statements describe the results of the paper, not those of the smoke run
+[ "$PVOL_SMOKE" = 1 ] || $PY scripts/64_paper_numbers.py
 bash scripts/collect_results.sh

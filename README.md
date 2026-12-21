@@ -55,7 +55,8 @@ b20fc3c3445ca0d51accb63dec8b30a33b1f4dcad4aa521a5ea8e0b5bf9bee52  data/processed
 ```
 
 `replication/` holds the result tables behind the paper and does not depend on a new download. `bash
-scripts/check_tables.sh` rebuilds every LaTeX table of the article and of the supplement from it (copying it to
+scripts/check_tables.sh` rebuilds every LaTeX table of the article and of the supplement and the numbers quoted in
+their text from it (copying it to
 `results*/` when those are absent, so it works on a fresh clone without the forecasts) and compares them with the
 checksums in `replication/tables.sha256`; the continuous integration runs it. The figures (`09`, `53`, `54`) are also
 drawn from `replication/`. The statistics themselves are recomputed from the forecasts: rerun the pipeline, or ask the
@@ -144,10 +145,11 @@ Tables and figures (read both universes, run once)
 | script | output |
 |---|---|
 | `10_tables_tex.py`, `20_scoreboard.py`, `21_hypothesis_tables.py`, `30_robustness_tables.py` | LaTeX tables in `paper/tables/` |
+| `64_paper_numbers.py` | every result number quoted in the text of the article and of the supplementary material, including the outcomes of Table S1, as LaTeX macros in `paper/numbers.tex` (the text writes `\pv{key}`) |
 | `09_figures.py`, `53_forest_plot.py`, `54_learning_curves.py` | PDF figures in `paper/figures/`, including the forest plot of H1, C1 and H2 and the learning curves from the stored training histories (need a LaTeX installation, the figures use `usetex`; `TEXBIN` can point to its `bin` directory) |
 
-The result tables are generated from the CSV files above; Table 1 and Table S1 (hypotheses and outcomes) are written
-by hand.
+The result tables and the numbers in the text are generated from the CSV files above; only Table 1 (the hypotheses)
+and the statements of Table S1 are written by hand.
 
 `scripts/collect_results.sh` copies the result tables, tuning logs and descriptive statistics to `replication/`, which
 is under version control, together with the test origins of every horizon and `tables.sha256`. Not copied: the
