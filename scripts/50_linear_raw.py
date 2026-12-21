@@ -1,7 +1,7 @@
-"""Linear model with raw inputs (C2).
+"""Linear model with raw inputs.
 
-C2 (tag Linear-RAW): the invariant linear model with raw inputs (no engineered portfolio-level summaries, constant
-    anchor), as the networks of A1; settings of Linear, h = 5, seeds 0-4, every test year.
+Tag Linear-RAW: the invariant linear model with raw inputs (no engineered portfolio-level summaries, constant anchor),
+    as the networks with raw inputs; settings of Linear, h = 5, seeds 0-4, every test year.
 The tests are in scripts/51_raw_spa_ewc.py.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/50_linear_raw.py

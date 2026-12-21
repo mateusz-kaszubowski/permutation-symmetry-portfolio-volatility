@@ -1,10 +1,9 @@
-"""Checks of the sample of assets (K17, K18), from stored forecasts.
+"""Checks of the sample of assets, from stored forecasts: the symmetric networks against their counterparts and against
+Linear at h = 1 and 5 on a subset of the in-range portfolios.
 
-K17 (stock universe): H1 and C1 at h = 1 and 5 on the in-range portfolios that hold none of the stocks with the highest
-     total return over the whole sample (top decile, 12 of 122), which are the most likely beneficiaries of the
-     selection of today's large capitalizations.
-K18 (ETF universe): H1 and C1 at h = 1 and 5 on the in-range portfolios that hold neither USO nor UNG, the two commodity
-     funds whose structure changed in 2020.
+Stock universe: the portfolios that hold none of the stocks with the highest total return over the whole sample (top
+     decile, 12 of 122), which are the most likely beneficiaries of the selection of today's large capitalizations.
+ETF universe: the portfolios that hold neither USO nor UNG, the two commodity funds whose structure changed in 2020.
 Main Diebold-Mariano test; the Holm correction over each check is applied by scripts/60_holm_families.py.
 Writes results*/main/tables/hypotheses_sample.csv for the current universe.
 

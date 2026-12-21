@@ -1,8 +1,7 @@
-"""Losses, Diebold-Mariano test, Model Confidence Set, Mincer-Zarnowitz and value-at-risk backtests."""
+"""Losses, Diebold-Mariano tests, block length of the bootstrap and value-at-risk backtests."""
 import json
 
 import numpy as np
-import pandas as pd
 import pytest
 from scipy import stats
 
@@ -24,13 +23,9 @@ def test_qlike_scale_invariant():
     assert np.allclose(ev.qlike(y, f), ev.qlike(100 * y, 100 * f))
 
 
-def test_mse_and_patton():
+def test_mse():
     y, f = np.array([1.0, 2.0]), np.array([1.5, 2.0])
     assert np.allclose(ev.mse(y, f), [0.25, 0.0])
-    assert np.allclose(ev.patton_bm1(y, y), 0)
-    assert np.all(ev.patton_bm1(y, f * 2) > 0)
-    # homogeneous of degree 1
-    assert np.allclose(ev.patton_bm1(3 * y, 3 * f), 3 * ev.patton_bm1(y, f))
 
 
 def test_group_index_and_daily_loss():
@@ -85,21 +80,10 @@ def test_dm_test_nw_overlapping_targets(rng):
     assert np.mean(rej) < 0.12
 
 
-def test_mcs_keeps_best_model(rng):
-    T = 400
-    df = pd.DataFrame({"good": rng.standard_normal(T) ** 2, "bad": rng.standard_normal(T) ** 2 + 1.0})
-    p = ev.mcs(df, reps=200)
-    assert list(p.index) == ["good", "bad"]
-    assert p["good"] == 1.0 and p["bad"] < 0.1
-
-
-def test_mcs_tmax_drops_noisy_worse_model(rng):
-    T = 1000
-    base = rng.standard_normal(T) ** 2
-    df = pd.DataFrame({"a": base, "b": base + 0.05 + 0.02 * rng.standard_normal(T),
-                       "noisy": base + 0.5 + 3.0 * rng.standard_normal(T)})
-    p = ev.mcs(df, reps=200, method="max")
-    assert p["a"] == 1.0 and p["noisy"] < 0.1
+def test_bootstrap_block():
+    assert ev.bootstrap_block(4716, 1) == 17  # T^(1/3)
+    assert ev.bootstrap_block(4716, 22) == 22  # at least h
+    assert ev.bootstrap_block(27, 1) == 5  # at least 5
 
 
 def test_kupiec_pof():
@@ -159,6 +143,7 @@ def test_model_lists_consistent():
     assert ev.INVARIANT <= set(ev.NEURAL)
     assert not set(ev.CLASSICAL) & set(ev.NEURAL)
     assert {"MLP", "GRU", "SetTransformerPos"} == set(ev.NEURAL) - ev.INVARIANT
+    assert ev.CLASSICAL == ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
 
 
 @pytest.mark.parametrize("h", [1, 5, 22])

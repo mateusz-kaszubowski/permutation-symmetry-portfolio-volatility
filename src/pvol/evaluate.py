@@ -1,24 +1,22 @@
-"""Forecast evaluation: losses, Diebold-Mariano tests, Model Confidence Set, VaR backtests."""
+"""Forecast evaluation: losses, Diebold-Mariano tests, VaR backtests."""
 import glob
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from arch.bootstrap import MCS
 from scipy import stats
 
 from .config import RESULTS, SEEDS
 from .portfolios import load
 
-# HAR-WLS, LogHAR-X, HEAVY and PCA-F: range-based and factor benchmarks (scripts/26_range_benchmarks.py)
-CLASSICAL = ["HIST", "EWMA", "EWMA-opt", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "LW", "EWMANLS", "DCCNL",
-             "PCA-F"]
-# Linear and GBM: learned benchmarks on the information of the networks
-NEURAL = ["PortMLP", "Linear", "GBM", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
+# LogHAR-X and HEAVY: range-based benchmarks (scripts/26_range_benchmarks.py)
+CLASSICAL = ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
+# Linear: learned benchmark on the information of the networks
+NEURAL = ["PortMLP", "Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
           "SetGRU", "EQCov"]
-# MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios), see scripts/41_sorted_ties.py
-INVARIANT = {"PortMLP", "Linear", "GBM", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
+# MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios)
+INVARIANT = {"PortMLP", "Linear", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
 Y_FLOOR = 1e-12
 
 
@@ -26,7 +24,7 @@ Y_FLOOR = 1e-12
 def load_run(exp, h, seeds=SEEDS):
     """Targets, origins, portfolios and forecasts (variance units). NN forecasts: per seed and seed-ensemble.
 
-    seeds: the seeds to load, by default the five seeds of every ensemble (K1 stores seeds 5-9 of
+    seeds: the seeds to load, by default the five seeds of every ensemble (the repetition with ten seeds stores seeds 5-9 of
     the stock universe under the same tags); None loads every seed on disk."""
     d = RESULTS / exp / f"h{h}"
     y = np.load(d / "targets.npy")
@@ -55,12 +53,6 @@ def qlike(y, f):
 
 def mse(y, f):
     return (y - f) ** 2
-
-
-def patton_bm1(y, f):
-    """Patton (2011) robust loss with b = -1 (homogeneous of degree 1), between QLIKE (b = -2) and MSE (b = 0)."""
-    y = np.maximum(y, Y_FLOOR)
-    return y * np.log(y / f) - y + f
 
 
 def group_index(ports):
@@ -118,19 +110,11 @@ def dm_test_nw(d, h):
     return stat, p
 
 
-# Model Confidence Set (Hansen, Lunde, Nason 2011)
+# block bootstrap
 def bootstrap_block(T, h):
     """Mean block length of the stationary bootstrap: T^(1/3), at least h (the loss differentials of h-day targets
     are autocorrelated up to lag h - 1) and at least 5."""
     return max(5, h, int(round(T ** (1 / 3))))
-
-
-def mcs(loss_df, size=0.10, reps=5000, block=None, seed=0, method="R", h=1):
-    """MCS p-values; method "R" (range statistic, main tables) or "max" (T_max statistic)."""
-    block = block or bootstrap_block(len(loss_df), h)
-    m = MCS(loss_df, size=size, reps=reps, block_size=block, method=method, bootstrap="stationary", seed=seed)
-    m.compute()
-    return m.pvalues["Pvalue"].reindex(loss_df.columns)
 
 
 # VaR backtests (h = 1)

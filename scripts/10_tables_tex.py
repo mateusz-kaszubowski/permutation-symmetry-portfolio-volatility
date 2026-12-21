@@ -1,6 +1,4 @@
-"""LaTeX tables for the paper, generated only from the CSV files in results*/ (no numbers typed by hand).
-
-main_table(full=True) and var_table_both() are called by scripts/46_supplement_tables.py."""
+"""LaTeX tables for the paper, generated only from the CSV files in results*/ (no numbers typed by hand)."""
 import sys
 from pathlib import Path
 
@@ -13,12 +11,9 @@ from pvol.evaluate import CLASSICAL, NEURAL  # noqa: E402
 
 OUT = ROOT / "paper" / "tables"
 LAB = {"SetTransformer": "Set Transformer", "DeepSets": "Deep Sets", "EQCov": "EQ-Cov", "PENet": "PE-Net",
-       "SetGRU": "Set-GRU", "SetTransformerPos": "Set Transf.\\ + pos.", "HARX": "HAR-X", "GJR": "GJR-GARCH",
-       "EWMANLS": "EWMA-NLS", "DCCNL": "DCC-NL"}
-SYM = {"PortMLP": "agg.", "Linear": "pool.", "GBM": "pool.", "MLP": "--", "MLP-sorted": "canon.", "GRU": "--",
-       "SetTransformerPos": "--", "DeepSets": "arch.", "PENet": "arch.",
-       "SetTransformer": "arch.", "SetGRU": "arch.", "EQCov": "arch."}
-BLOCKS = [("in-range", "In-range"), ("larger-N", "Larger $N$"), ("long-short", "Long--short"), ("structured", "Structured")]
+       "SetGRU": "Set-GRU", "SetTransformerPos": "Set Transf.\\ + pos.", "GJR": "GJR-GARCH", "DCCNL": "DCC-NL"}
+SYM = {"Linear": "pool.", "MLP": "--", "MLP-sorted": "canon.", "GRU": "--", "SetTransformerPos": "--",
+       "DeepSets": "arch.", "PENet": "arch.", "SetTransformer": "arch.", "SetGRU": "arch.", "EQCov": "arch."}
 
 
 def lab(m):
@@ -26,70 +21,37 @@ def lab(m):
 
 
 UNIVERSES = [("ETF", ROOT / "results"), ("Stocks", ROOT / "results_stocks")]  # every table reads both universes
+# the classical models, the invariant linear model and the networks of the article
+MAIN_MODELS = CLASSICAL + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
+                           "SetTransformer", "SetGRU", "EQCov"]
 
 
-def qlike_cells(root, exp="main", tmax=False, mcs=True, models=None):
-    """{(h, block): {model: cell}} with QLIKE relative to EWMA; best in bold; with mcs, 90% MCS members marked with a
-    dagger (with tmax, members of the 90% MCS with the T_max statistic also with a double dagger). With models, only
-    these models are kept and the best is chosen among them."""
-    out, with_mcs = {}, mcs
+def qlike_cells(root, models, exp="main"):
+    """{h: {model: cell}} with the in-range QLIKE relative to EWMA of the given models; the best of them in bold."""
+    out = {}
     for h in HORIZONS:
-        f, t = root / exp / "tables" / f"losses_h{h}.csv", root / exp / "tables" / f"mcs_h{h}.csv"
+        f = root / exp / "tables" / f"losses_h{h}.csv"
         if not f.exists():
             continue
-        d, mcs_p = pd.read_csv(f), pd.read_csv(t)
-        tm = root / exp / "tables" / "mcs_tmax.csv"
-        tm = (pd.read_csv(tm).query("h == @h and statistic == 'max'") if tmax and tm.exists()
-              else pd.DataFrame(columns=["block", "model"]))
-        for b, _ in BLOCKS:
-            db = d[d.block == b].set_index("model")
-            if models is not None:
-                db = db[db.index.isin(models)]
-            if db.empty:
-                continue
-            mcs_set = mcs_p[mcs_p.block == b].set_index("model").p_value
-            mcs_max = tm[tm.block == b].set_index("model").p_value if len(tm) else pd.Series(dtype=float)
-            best = db.qlike_rel_ewma.min()
-            for m, v in db.qlike_rel_ewma.items():
-                cell = f"{v:.3f}"
-                if np.isclose(v, best):
-                    cell = f"\\textbf{{{cell}}}"
-                if with_mcs and m in mcs_set.index and mcs_set[m] > 0.10:
-                    cell += "$^\\dagger$"
-                if m in mcs_max.index and mcs_max[m] > 0.10:
-                    cell += "$^\\ddagger$"
-                out.setdefault((h, b), {})[m] = cell
+        d = pd.read_csv(f)
+        db = d[(d.block == "in-range") & d.model.isin(models)].set_index("model")
+        best = db.qlike_rel_ewma.min()
+        for m, v in db.qlike_rel_ewma.items():
+            cell = f"{v:.3f}"
+            out.setdefault(h, {})[m] = f"\\textbf{{{cell}}}" if np.isclose(v, best) else cell
     return out
 
 
-MAIN_NOTE = ("Bold: best model in the column. $^\\dagger$: member of the 90\\% Model Confidence Set of the column. "
-             "Neural forecasts are seed ensembles.")
-
-
-# classical models of the article (the full list in CLASSICAL: supplement)
-CLASSICAL_MAIN = ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
-# main text: the classical models of the article, the invariant linear model and the networks
-MAIN_MODELS = CLASSICAL_MAIN + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
-                                "SetTransformer", "SetGRU", "EQCov"]
-
-
-def main_table(exp="main", full=False):
-    """In-range portfolios, three horizons, both universes (portrait): main text (selected models) or supplement (all)."""
-    cells = {u: qlike_cells(root, exp, tmax=full, mcs=full, models=None if full else MAIN_MODELS)
-             for u, root in UNIVERSES}
-    models = [m for m in CLASSICAL + NEURAL if (full or m in MAIN_MODELS)
-              and any(m in c.get((h, "in-range"), {}) for c in cells.values() for h in HORIZONS)]
+def main_table(exp="main"):
+    """In-range portfolios, three horizons, both universes (portrait)."""
+    cells = {u: qlike_cells(root, MAIN_MODELS, exp) for u, root in UNIVERSES}
+    models = [m for m in CLASSICAL + NEURAL if m in MAIN_MODELS
+              and any(m in c.get(h, {}) for c in cells.values() for h in HORIZONS)]
     first_learned = next(m for m in models if m in NEURAL)
     L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{5pt}",
          "\\caption{Out-of-sample QLIKE relative to EWMA (below 1: better than EWMA), in-range portfolios, "
-         "2020--2026. Sym.: " + ("agg.\\ = portfolio aggregates only, " if full else "")
-         + "pool.\\ = invariant pooled features, canon.\\ = sorting, arch.\\ = architectural, -- = none. Bold: best in "
-         "the column" + ("; $^\\dagger$: in the 90\\% Model Confidence Set." if full else ".")
-         + (" $^\\ddagger$: in the 90\\% Model Confidence Set with the $T_{\\max}$ statistic; unlike $T_{\\max}$, the range "
-            "statistic does not eliminate models with very noisy losses such as LW (one day ahead LW is "
-            "significantly worse than HEAVY in a direct Diebold--Mariano test at the 5\\% level in both universes). One week "
-            "and one month ahead both sets retain most models." if full else "")
-         + ("}\\label{tab:main_all}" if full else "}\\label{tab:main}"),
+         "2020--2026. Sym.: pool.\\ = invariant pooled features, canon.\\ = sorting, arch.\\ = architectural, -- = none. "
+         "Bold: best in the column.}\\label{tab:main}",
          "\\begin{tabular}{llrrrrrr}\\toprule",
          " & & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
          "\\cmidrule(lr){3-5}\\cmidrule(lr){6-8}",
@@ -97,38 +59,10 @@ def main_table(exp="main", full=False):
     for m in models:
         if m in (first_learned, "MLP", "DeepSets"):
             L.append("\\midrule")
-        vals = [cells[u].get((h, "in-range"), {}).get(m, "--") for u, _ in UNIVERSES for h in HORIZONS]
+        vals = [cells[u].get(h, {}).get(m, "--") for u, _ in UNIVERSES for h in HORIZONS]
         L.append(f"{lab(m)} & {SYM.get(m, '')} & " + " & ".join(vals) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
-    (OUT / ("main_all.tex" if full else "main_main.tex")).write_text("\n".join(L), encoding="utf-8")
-
-
-def blocks_table(exp="main"):
-    """Appendix tables: the out-of-distribution blocks, one portrait table per universe."""
-    for u, root in UNIVERSES:
-        cells = qlike_cells(root, exp)
-        blocks = [(b, lbl) for b, lbl in BLOCKS[1:] if any((h, b) in cells for h in HORIZONS)]
-        cols = [(h, b) for h in HORIZONS for b, _ in blocks]
-        models = [m for m in CLASSICAL + NEURAL if any(m in cells.get(c, {}) for c in cols)]
-        short = {"larger-N": "Larger $N$", "long-short": "Long--sh.", "structured": "Struct."}
-        suf = "" if u == "ETF" else "_stocks"
-        what = ("$N\\in\\{30,40\\}$ and the equally weighted portfolio of all funds; ten-asset long--short portfolios; "
-                "three structured allocations" if u == "ETF" else
-                "$N\\in\\{30,40\\}$ and the equally weighted portfolio of all stocks; ten-asset long--short portfolios")
-        L = ["\\begin{table}[H]\\centering\\footnotesize\\setlength{\\tabcolsep}{3.5pt}",
-             f"\\caption{{{u} universe: QLIKE relative to EWMA for the portfolio blocks never seen in training ({what}). "
-             + MAIN_NOTE + " `--': the slot-based networks cannot score portfolios with more than 20 constituents.}"
-             f"\\label{{tab:blocks{suf.replace('_', ':')}}}",
-             "\\begin{tabular}{l" + "r" * len(cols) + "}\\toprule",
-             " & " + " & ".join(f"\\multicolumn{{{len(blocks)}}}{{c}}{{$h={h}$}}" for h in HORIZONS) + "\\\\",
-             " ".join(f"\\cmidrule(lr){{{2 + i * len(blocks)}-{1 + (i + 1) * len(blocks)}}}" for i in range(len(HORIZONS))),
-             "Model & " + " & ".join(short[b] for _ in HORIZONS for b, _ in blocks) + "\\\\ \\midrule"]
-        for m in models:
-            if m in (NEURAL[0], "DeepSets"):
-                L.append("\\midrule")
-            L.append(f"{lab(m)} & " + " & ".join(cells.get(c, {}).get(m, "--") for c in cols) + "\\\\")
-        L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
-        (OUT / f"blocks_{exp}{suf}.tex").write_text("\n".join(L), encoding="utf-8")
+    (OUT / "main_main.tex").write_text("\n".join(L), encoding="utf-8")
 
 
 def perm_table_both(exp="main"):
@@ -161,35 +95,6 @@ def perm_table_both(exp="main"):
             L.append(f"\\quad {'ST + pos.' if m == 'SetTransformerPos' else lab(m)} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
     (OUT / "perm_main.tex").write_text("\n".join(L), encoding="utf-8")
-
-
-def var_table_both(exp="main"):
-    d = {u: pd.read_csv(root / exp / "tables" / "var_h1.csv") for u, root in UNIVERSES}
-    models = [m for m in CLASSICAL + NEURAL if m in set(d["ETF"].model) | set(d["Stocks"].model)]
-    L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4.5pt}",
-         "\\caption{Backtest of one-day Gaussian value-at-risk for the in-range portfolios, 2020--2026: hit rates at the 1\\% "
-         "and 5\\% levels and, at the 1\\% level, the share of portfolios for which the unconditional coverage "
-         "\\citep{kupiec1995} and conditional coverage \\citep{christoffersen1998} tests reject at 5\\%. All entries in per "
-         "cent.}\\label{tab:var}",
-         "\\begin{tabular}{lrrrrrrrr}\\toprule",
-         " & " + " & ".join(f"\\multicolumn{{4}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
-         "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
-         "Model & " + " & ".join("hit 1\\% & UC & CC & hit 5\\%" for _ in UNIVERSES) + "\\\\ \\midrule"]
-    for m in models:
-        if m in (NEURAL[0], "DeepSets"):
-            L.append("\\midrule")
-        cells = []
-        for u, _ in UNIVERSES:
-            x = d[u]
-            a, b = x[(x.model == m) & (x.alpha == 0.01)], x[(x.model == m) & (x.alpha == 0.05)]
-            if len(a) and len(b):
-                a, b = a.iloc[0], b.iloc[0]
-                cells += [f"{100 * a.hit_rate:.2f}", f"{100 * a.rej_uc:.0f}", f"{100 * a.rej_cc:.0f}", f"{100 * b.hit_rate:.2f}"]
-            else:
-                cells += ["--"] * 4
-        L.append(f"{lab(m)} & " + " & ".join(cells) + "\\\\")
-    L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
-    (OUT / "var_main.tex").write_text("\n".join(L), encoding="utf-8")
 
 
 DECISION_MODELS = ["EWMA", "GJR", "HEAVY", "Linear", "DeepSets", "PENet", "SetTransformer", "EQCov"]
@@ -231,22 +136,6 @@ def decision_table(exp="main"):
             L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}", "\\end{table*}"]
     (OUT / "decision.tex").write_text("\n".join(L), encoding="utf-8")
-
-
-def universe_table(root, name, caption, label, place="t", size="small"):
-    f = root / "descriptives" / "universe_stats.csv"
-    if not f.exists():
-        return
-    d = pd.read_csv(f)
-    L = [f"\\begin{{table}}[{place}]\\centering\\{size}", f"\\caption{{{caption}}}\\label{{{label}}}",
-         "\\begin{tabular}{p{2.8cm}rp{5.4cm}rrrr}\\toprule",
-         "Class & $n$ & Tickers & Ret. & Vol. & $\\overline{\\text{corr}}_{\\text{in}}$ & "
-         "$\\overline{\\text{corr}}_{\\text{out}}$\\\\ \\midrule"]
-    for _, r in d.iterrows():
-        L.append(f"{r.asset_class} & {r.n} & {r.tickers} & {100 * r.ann_ret:.1f}\\% & {100 * r.ann_vol:.1f}\\% & "
-                 f"{r.corr_within:.2f} & {r.corr_other:.2f}\\\\")
-    L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
-    (OUT / f"{name}.tex").write_text("\n".join(L), encoding="utf-8")
 
 
 if __name__ == "__main__":

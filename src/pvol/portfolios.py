@@ -31,10 +31,11 @@ def random_weights(rng, N, scheme, alpha):
     return z / np.abs(z).sum()
 
 
-def make_eval_portfolios(tickers, pool_ids=None, n_per_group=200, seed=12345, groups=None, structured=True):
-    """List of dicts {group, ids, weights}. pool_ids restricts the random draws (e.g. to held-out assets)."""
+def make_eval_portfolios(tickers, n_per_group=200, seed=12345, groups=None, structured=True):
+    """List of dicts {group, ids, weights}: random portfolios of every group and, with structured, the structured
+    allocations and the equal-weighted portfolio of the whole universe."""
     rng = np.random.default_rng(seed)
-    pool = np.arange(len(tickers)) if pool_ids is None else np.asarray(pool_ids)
+    pool = np.arange(len(tickers))
     out = []
     for g, (N, scheme, alpha) in (groups or RANDOM_GROUPS).items():
         if N > len(pool):

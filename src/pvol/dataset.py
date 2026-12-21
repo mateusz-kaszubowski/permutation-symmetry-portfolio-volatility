@@ -29,16 +29,10 @@ def year_bounds(dates, year):
 SEQ_MARGIN = 22  # the GRU needs 22 days of node features, so every model starts 22 days after first_valid
 
 
-def make_split(dates, first_valid, test_year, h, train_years=None):
-    """Train on origins up to end of test_year-2, validate on test_year-1 (targets kept inside each block).
-
-    train_years restricts training to the last train_years calendar years before the validation year (ablation)."""
+def make_split(dates, first_valid, test_year, h):
+    """Train on origins up to end of test_year-2, validate on test_year-1 (targets kept inside each block)."""
     v0, v1 = year_bounds(dates, test_year - 1)
     start = first_valid + SEQ_MARGIN
-    if train_years is not None:
-        first_year = int(str(dates[0])[:4])
-        if test_year - 1 - train_years > first_year:  # otherwise the whole history is used
-            start = max(start, year_bounds(dates, test_year - 1 - train_years)[0])
     return Split(train=(start, v0 - 1 - h), val=(v0, v1 - h))
 
 
@@ -49,7 +43,7 @@ def origins_in_year(dates, test_year, h):
 
 
 class PanelGPU:
-    def __init__(self, panel, device="cuda", asset_ids=None):
+    def __init__(self, panel, device="cuda"):
         self.device = device
         self.dates = panel["dates"]
         self.tickers = panel["tickers"]
@@ -61,7 +55,7 @@ class PanelGPU:
         self.onehot = f(panel["class_onehot"])
         self.P = f(panel["P"])
         self.S = f(panel["S_ewma"])
-        self.asset_ids = torch.arange(self.M, device=device) if asset_ids is None else f(np.asarray(asset_ids))
+        self.asset_ids = torch.arange(self.M, device=device)
         self.x_mu = None
 
     # standardisation (fit on training origins only)
@@ -105,7 +99,7 @@ class PanelGPU:
     def batch(self, t, S, w, h=None, gru_len=0, raw=False):
         """Model inputs (dict of tensors) and, if h is given, the target y (B,).
 
-        raw=True (experiment A1) removes every engineered portfolio-level summary: the EWMA anchor is replaced by a
+        raw=True removes every engineered portfolio-level summary: the EWMA anchor is replaced by a
         constant, the portfolio HAR features are zeroed and the element features keep only the weight (Euler
         contributions and correlation with the portfolio are zeroed). Tensor shapes are unchanged."""
         B, N = S.shape
@@ -132,7 +126,6 @@ class PanelGPU:
             w=w,
             ids=S,  # asset indices (only the index-sorted MLP uses them)
             sig=sig,
-            corr_ewma=aux["Ssub"] / (sig[:, :, None] * sig[:, None, :]),
         )
         if gru_len:
             lags = torch.arange(gru_len - 1, -1, -1, device=self.device)
@@ -172,11 +165,11 @@ def effective_pool_size(sizes):
 
 
 class PortfolioPool:
-    """Fixed set of training portfolios (experiment A2): drawn once from the training distribution (N ~ U{n_min..n_max},
+    """Fixed set of training portfolios (training on fixed pools): drawn once from the training distribution (N ~ U{n_min..n_max},
     Dirichlet weights with concentration from `alphas`), grouped by size; the order of the assets never changes."""
 
     def __init__(self, panel, n_ports, n_min, n_max, alphas, seed, shuffle=False):
-        self.shuffle = shuffle  # experiment B1: same portfolios, but a fresh random order of the assets in every draw
+        self.shuffle = shuffle  # same portfolios, but a fresh random order of the assets in every draw
         dev = panel.device
         gen = torch.Generator(device=dev).manual_seed(seed)
         rng = np.random.default_rng(seed)

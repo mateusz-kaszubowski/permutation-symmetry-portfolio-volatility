@@ -1,9 +1,9 @@
-"""K3 and K14: broader hyper-parameter search with validation over several years.
+"""Broader hyper-parameter search with validation over several years.
 
 Random search: the configuration of the main design (#0) plus 20 random draws per architecture (search seed 2610) over the learning
 rate, weight decay, patience, minimum number of epochs, width/depth and dropout. Criterion: mean validation QLIKE over three
-expanding-window folds (validation 2017, 2018, 2019; training up to the end of the previous year), seed 0, at h = 5 (K3)
-or at the horizon given as argument (K14: the same configurations, selected at h = 1 or h = 22). All folds precede the first
+expanding-window folds (validation 2017, 2018, 2019; training up to the end of the previous year), seed 0, at h = 5
+or at the horizon given as argument (the same configurations, selected at h = 1 or h = 22). All folds precede the first
 test year (2020). Writes results*/tuning/tuning_log_wide{_h1,_h22}.jsonl and best_hp_wide{_h1,_h22}.json
 ({model: {"hp": ..., "cfg": ...}}); best_hp.json of the main protocol is not changed.
 
@@ -24,7 +24,7 @@ from pvol.experiment import load_tuned_hp  # noqa: E402
 from pvol.train import TrainCfg, train_model  # noqa: E402
 
 H = int(sys.argv[1]) if len(sys.argv) > 1 else 5
-SFX = "" if H == 5 else f"_h{H}"  # K3 at h = 5, K14 at h = 1 and 22
+SFX = "" if H == 5 else f"_h{H}"
 FOLDS = (2018, 2019, 2020)  # "test years" whose validation years 2017-2019 are the folds; no test origin is used
 N_RANDOM = 2 if SMOKE else 20
 SEARCH_SEED = 2610

@@ -1,10 +1,9 @@
-"""Classical benchmarks: simple filters, HAR, HAR-X, GARCH, DCC and shrinkage estimators."""
+"""Classical benchmarks: simple filters, HAR, range-based portfolio variances, GARCH, DCC and shrinkage."""
 import numpy as np
 import pytest
 
 from conftest import simulate_garch
 from pvol import baselines as bl
-from pvol.config import VAR_FLOOR
 
 
 def toy_panel(rng, T=400, M=4):
@@ -37,21 +36,6 @@ def test_ewma_forecast_is_quadratic_form(rng):
     w = np.array(p["weights"])
     ref = [w @ S[k][np.ix_(p["ids"], p["ids"])] @ w for k in t]
     assert np.allclose(bl.ewma_forecast(S, p, t), ref)
-
-
-def test_ewma_opt_forecast_picks_decay_and_is_causal(rng):
-    rp = rng.standard_normal(1500) * np.repeat(rng.uniform(0.5, 2.0, 15), 100) * 0.01
-    fit, t = np.arange(30, 1000), np.array([1100, 1200, 1490])
-    f, lam = bl.ewma_opt_forecast(rp, fit, t, 5)
-    assert lam in bl.EWMA_GRID and np.all(f > 0)
-    rp2 = rp.copy()
-    rp2[1201:] = 0.0  # returns after an origin do not change its forecast
-    f2, lam2 = bl.ewma_opt_forecast(rp2, fit, t, 5)
-    assert lam2 == lam and np.allclose(f[:2], f2[:2])
-    v = np.mean(rp[:22] ** 2)
-    for x in rp[: t[0] + 1]:
-        v = lam * v + (1 - lam) * x ** 2
-    assert np.isclose(f[0], v)
 
 
 def test_har_design_columns(rng):
@@ -91,14 +75,6 @@ def test_range_portfolio_var_matches_loop(rng):
             sd = np.sqrt(np.exp(X[k, p["ids"], f]))
             Rc = P[k][np.ix_(p["ids"], p["ids"])][:, :, 2]
             assert np.isclose(out[r, c], (w * sd) @ Rc @ (w * sd))
-
-
-def test_harx_forecast(rng):
-    R, X, P = toy_panel(rng, T=600)
-    p = dict(ids=[0, 1, 2], weights=[0.3, 0.3, 0.4])
-    rp = bl.portfolio_returns(R, p)
-    f, beta = bl.harx_forecast(rp, X, P, p, np.arange(30, 400), np.arange(400, 550), 5, [0, 1, 2])
-    assert beta.shape == (7,) and f.shape == (150,) and np.all(f > VAR_FLOOR)
 
 
 def test_fit_garch_recovers_parameters():
@@ -206,30 +182,6 @@ def test_analytical_shrinkage_tied_eigenvalues():
     assert np.isfinite(bl.analytical_shrinkage(X)).all()
 
 
-def test_cov_to_corr_and_ledoit_wolf(rng):
+def test_cov_to_corr():
     S = np.array([[4.0, 1.0], [1.0, 9.0]])
     assert np.allclose(bl.cov_to_corr_np(S), [[1, 1 / 6], [1 / 6, 1]])
-    X = rng.standard_normal((50, 5))
-    lw = bl.ledoit_wolf_2004(X)
-    assert lw.shape == (5, 5) and np.all(np.linalg.eigvalsh(lw) > 0)
-
-
-def test_rolling_shrinkage_covs(rng):
-    R = rng.standard_normal((300, 4)) * 0.01
-    S_ewma = np.broadcast_to(np.diag([1.0, 2.0, 3.0, 4.0])[None] * 1e-4, (300, 4, 4))
-    t = np.array([260, 299])
-    lw = bl.rolling_shrinkage_covs(R, t, window=250)
-    assert np.allclose(lw[0], bl.ledoit_wolf_2004(R[11:261]))
-    nls = bl.rolling_shrinkage_covs(R, t, window=250, kind="ewma-nls", S_ewma=S_ewma)
-    assert np.allclose(np.diag(nls[1]), np.diag(S_ewma[299]))
-    with pytest.raises(ValueError):
-        bl.rolling_shrinkage_covs(R, t, kind="other")
-
-
-def test_quad_forms(rng):
-    A = rng.standard_normal((3, 4, 4))
-    S = A @ A.transpose(0, 2, 1)
-    ports = [dict(ids=[0, 3], weights=[1.0, -1.0]), dict(ids=[1], weights=[2.0])]
-    out = bl.quad_forms(S, ports)
-    assert np.allclose(out[:, 0], S[:, 0, 0] + S[:, 3, 3] - 2 * S[:, 0, 3])
-    assert np.allclose(out[:, 1], 4 * S[:, 1, 1])

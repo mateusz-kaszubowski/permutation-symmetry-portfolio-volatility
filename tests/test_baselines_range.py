@@ -1,4 +1,4 @@
-"""Range-based and factor benchmarks: HAR-WLS, LogHAR-X, HEAVY and the PCA factor model."""
+"""Range-based benchmarks: LogHAR-X and HEAVY."""
 import numpy as np
 
 from conftest import simulate_garch
@@ -9,15 +9,6 @@ from pvol import baselines_range as bx
 def test_target_is_forward_mean(rng):
     rp = rng.standard_normal(40)
     assert np.allclose(bx._target(rp, np.array([10]), 5), np.mean(rp[11:16] ** 2))
-
-
-def test_har_wls_close_to_ols_and_positive():
-    rp = simulate_garch(2000, 0.05, 0.08, 0.9)
-    fit, t = np.arange(30, 1500), np.arange(1500, 1900)
-    f = bx.har_wls_forecast(rp, fit, t, 5)
-    ols, _ = bl.har_forecast(rp, fit, t, 5)
-    assert np.all(f > 0) and np.corrcoef(f, ols)[0, 1] > 0.9
-    assert np.allclose(bx.har_wls_forecast(rp, fit, t, 5, iters=0), ols)
 
 
 def test_loghar_x():
@@ -62,16 +53,3 @@ def test_heavy_forecasts():
     assert all(np.all(out[h] > 0) for h in out)
     # multi-step forecasts move towards the unconditional level, so they vary less across origins
     assert out[22].std() < out[1].std()
-
-
-def test_pca_factor_covs(rng):
-    R = rng.standard_normal((300, 8)) @ rng.standard_normal((8, 8)) * 0.01
-    S = np.broadcast_to(np.diag(np.arange(1.0, 9.0))[None] * 1e-4, (300, 8, 8))
-    out = bx.pca_factor_covs(R, S, np.array([260, 299]), k=3)
-    assert out.shape == (2, 8, 8)
-    assert np.allclose(np.diag(out[0]), np.diag(S[260]))
-    assert np.allclose(out[1], out[1].T)
-    # with all components the correlation part equals the sample correlation
-    full = bx.pca_factor_covs(R, S, np.array([299]), k=8)[0]
-    d = np.sqrt(np.diag(S[299]))
-    assert np.allclose(full, np.corrcoef(R[50:300].T) * np.outer(d, d))

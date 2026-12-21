@@ -26,14 +26,11 @@ class TrainCfg:
     val_batches: int = 38  # 38 * 256 ~ 9.7k fixed validation portfolios-days
     gru_len: int = 22
     ema_decay: float = 0.99  # exponential moving average of weights, used for validation and prediction
-    min_epochs: int = 0  # robustness protocol: never stop before this many epochs
-    top_k_avg: int = 1  # robustness protocol: average the EMA weights of the k best validation epochs
-    raw_inputs: bool = False  # experiment A1: no engineered portfolio-level summaries
-    portfolio_pool: int = 0  # experiment A2: train (and validate) on a fixed pool of this many portfolios; 0 = fresh draws
+    min_epochs: int = 0  # never stop before this many epochs (a setting of the broader search)
+    raw_inputs: bool = False  # no engineered portfolio-level summaries
+    portfolio_pool: int = 0  # train (and validate) on a fixed pool of this many portfolios; 0 = fresh draws
     pool_seed: int = 4242  # the same pool for every model and seed
-    pool_shuffle: bool = False  # experiment B1: list the pool's assets in a fresh random order in every draw
-    refit: bool = False  # K2: after early stopping, retrain from scratch on train+validation
-    refit_min_epochs: int = 5  # K2: the refit runs for max(best epoch, this) epochs
+    pool_shuffle: bool = False  # list the pool's assets in a fresh random order in every draw
 
 
 def qlike(s, y):
@@ -75,9 +72,7 @@ def evaluate_batches(model, panel, batches, h, gru_len, raw=False):
 def train_model(name, panel, split, h, seed, cfg=None, hp=None, verbose=False):
     cfg = cfg or TrainCfg()
     if SMOKE:  # smoke run: two short epochs
-        cfg = replace(cfg, steps_per_epoch=2, max_epochs=2, patience=1, min_epochs=0, val_batches=2, refit_min_epochs=1)
-    if cfg.refit and cfg.portfolio_pool:
-        raise ValueError("the refit protocol samples fresh portfolios; it is not implemented for a fixed pool")
+        cfg = replace(cfg, steps_per_epoch=2, max_epochs=2, patience=1, min_epochs=0, val_batches=2)
     if cfg.gru_len != SEQ_MARGIN:
         raise ValueError("gru_len must equal dataset.SEQ_MARGIN (prediction and the sample start assume 22 days)")
     torch.manual_seed(seed)
@@ -95,7 +90,7 @@ def train_model(name, panel, split, h, seed, cfg=None, hp=None, verbose=False):
     val = fixed_batches(panel, split.val, cfg.val_batches, cfg, seed=987 + h, pool=pool)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg.max_epochs)
-    best, best_state, wait, hist, top = np.inf, None, 0, [], []
+    best, best_state, wait, hist = np.inf, None, 0, []
     t0 = time.time()
     rng = np.random.default_rng(seed)
     for epoch in range(cfg.max_epochs):
@@ -124,9 +119,6 @@ def train_model(name, panel, split, h, seed, cfg=None, hp=None, verbose=False):
         hist.append((epoch, tr / cfg.steps_per_epoch, v))
         if verbose:
             print(f"  ep {epoch:3d} train {tr / cfg.steps_per_epoch:.4f} val {v:.4f}  ({time.time() - t0:.0f}s)")
-        if cfg.top_k_avg > 1 and np.isfinite(v):
-            top.append((v, copy.deepcopy(ema.state_dict())))
-            top = sorted(top, key=lambda z: z[0])[: cfg.top_k_avg]
         if v < best - 1e-5:
             best, best_state, wait = v, copy.deepcopy(ema.state_dict()), 0
         else:
@@ -135,60 +127,18 @@ def train_model(name, panel, split, h, seed, cfg=None, hp=None, verbose=False):
                 break
     if best_state is None:
         raise RuntimeError(f"{name}: no finite validation loss in {len(hist)} epochs (diverged)")
-    if cfg.top_k_avg > 1:
-        best_state = {k: sum(st[k] for _, st in top) / len(top) for k in best_state}
     model.load_state_dict(best_state)
-    refit_epochs = 0
-    if cfg.refit:  # K2: the validation year only chooses the number of epochs; retrain on train + validation
-        best_epoch = 1 + int(np.argmin([r[2] for r in hist]))
-        refit_epochs = max(best_epoch, cfg.refit_min_epochs)
-        model = _refit(name, panel, split, h, seed, cfg, hp, gru_len, refit_epochs)
     model.raw_inputs = cfg.raw_inputs  # prediction must use the same input mode
     info = dict(model=name, h=h, seed=seed, best_val=best, epochs=len(hist), seconds=time.time() - t0,
-                n_params=sum(p.numel() for p in model.parameters()), history=hist, cfg=asdict(cfg), hp=hp or {},
-                refit_epochs=refit_epochs)
+                n_params=sum(p.numel() for p in model.parameters()), history=hist, cfg=asdict(cfg), hp=hp or {})
     return model, info
-
-
-def _refit(name, panel, split, h, seed, cfg, hp, gru_len, n_epochs):
-    """Train a fresh model on all origins up to the end of the validation year (targets kept inside) for a fixed number
-    of epochs, with the learning-rate schedule of the selection run; returns the EMA weights after the last epoch."""
-    full = (split.train[0], split.val[1])
-    torch.manual_seed(seed + 10_000)
-    model = build_model(name, hp).to(panel.device)
-    ema = copy.deepcopy(model)
-    for q in ema.parameters():
-        q.requires_grad_(False)
-    panel.fit_scalers(full, torch.Generator(device=panel.device).manual_seed(0))
-    gen = torch.Generator(device=panel.device).manual_seed(seed + 10_000)
-    rng = np.random.default_rng(seed + 10_000)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg.max_epochs)
-    for _ in range(n_epochs):
-        model.train()
-        for _ in range(cfg.steps_per_epoch):
-            N = int(rng.integers(cfg.n_min, cfg.n_max + 1))
-            alpha = float(rng.choice(cfg.alphas))
-            t, S, w = panel.sample(cfg.batch, N, full, gen, alpha=alpha)
-            inp, y = panel.batch(t, S, w, h=h, gru_len=gru_len, raw=cfg.raw_inputs)
-            loss = qlike(model(inp), y).mean()
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
-            opt.step()
-            with torch.no_grad():
-                for e, q in zip(ema.parameters(), model.parameters()):
-                    e.lerp_(q, 1 - cfg.ema_decay)
-        sched.step()
-    model.load_state_dict(ema.state_dict())
-    return model
 
 
 @torch.no_grad()
 def predict_portfolios(model, name, panel, portfolios, t_idx, gru_len=22, chunk=8192, tta_k=0):
     """Forecasts s = log variance for every (origin, portfolio): array (len(t_idx), len(portfolios)); NaN if unsupported.
 
-    tta_k > 0 (experiment B3): average of the log-variance forecasts over tta_k random orderings of the constituents.
+    tta_k > 0: average of the log-variance forecasts over tta_k random orderings of the constituents.
     The inputs are standardised with the scalers currently stored on `panel`, i.e. those of the last train_model call:
     predict with a model before training the next one (as run_nn does)."""
     model.eval()

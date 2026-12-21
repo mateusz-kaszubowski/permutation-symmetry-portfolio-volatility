@@ -77,27 +77,6 @@ ROBUST_ROWS = [
     ("Without the portfolio-level features", "hypotheses_checks.csv", dict(hypothesis="K6", model="Linear-noport")),
     ("Portfolio-level features only", "hypotheses_checks.csv", dict(hypothesis="K6", model="Linear-portonly")),
 ]
-# the main comparisons, shown in the main text as a forest plot (scripts/53_forest_plot.py)
-ROWS_MAIN = [r for r in ROWS[1:10]]
-# secondary families (supplementary material, written by scripts/46_supplement_tables.py)
-ROWS_SUPP = [
-    *ROWS_MAIN,
-    *[(f"H2 (classical models without range-based variances), $h={h}$", "hypotheses_h2norange.csv",
-       dict(hypothesis="H2", h=h, block="in-range")) for h in (1, 5, 22)],
-    ("H1: minimum-variance portfolios", E, dict(hypothesis="H1-minvar")),
-    *[(f"H1: volatility targeting, $h={h}$", E, dict(hypothesis="H1-voltarget", h=h)) for h in (1, 5, 22)],
-    ("H2: minimum-variance portfolios", E, dict(hypothesis="H2-minvar")),
-    *[(f"H2: volatility targeting, $h={h}$", E, dict(hypothesis="H2-voltarget", h=h)) for h in (1, 5, 22)],
-    ("G1: advantage grows with $N$", "hypotheses.csv", dict(hypothesis="G1a", h=5)),
-    ("G1: long--short weights, $h=5$", "hypotheses.csv", dict(hypothesis="G1b", h=5)),
-    ("G1: unseen assets, $h=5$", "hypotheses.csv", dict(hypothesis="G1c", h=5)),
-    ("G2: short training history", "hypotheses.csv", dict(hypothesis="G2")),
-    ("A3: portfolios with $N>20$", "hypotheses_conditions.csv", dict(hypothesis="A3")),
-    ("Deep Sets + pairs vs MLP, raw inputs", R, dict(hypothesis="A1-pairs")),
-    *[(f"C3: symmetric vs GBM, $h={h}$", LINEAR_TESTS, dict(hypothesis="C3", h=h, benchmark="GBM")) for h in (1, 5, 22)],
-]
-
-
 IN_RANGE = ["N5", "N10", "N20", "N10-conc", "N10-EW"]
 
 

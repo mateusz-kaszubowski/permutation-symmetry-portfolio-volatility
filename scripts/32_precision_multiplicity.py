@@ -4,11 +4,12 @@
    differential (standard error of the fixed-smoothing Diebold-Mariano test, SE = mean / DM statistic, Student t with
    floor(0.4 T^(2/3)) degrees of freedom) and the smallest difference the test detects with 80% power at the 5% level without the Holm correction,
    (t_0.975 + z_0.8) SE; both in percentage points of the in-range EWMA loss, as the effects of the scoreboard.
-2. Multiplicity: the Holm correction over all comparisons of all hypotheses of both universes at once (instead of within
-   each hypothesis), including the robustness checks with tests of the networks against other models (K3-K7, K10,
-   K14, K15, K17, K18; not the auxiliary, reference or descriptive rows, and not the checks of the test (K12), the
-   protocol (K2), the test years (K8) or the optimizer (K9, K11)), and the Benjamini-Hochberg false discovery rate over
-   the same set; which significant verdicts survive.
+2. Multiplicity: the Holm correction over all comparisons of both universes at once (instead of within each kind of
+   comparison): the comparisons of the scoreboard, the 54-stock subsample, the repetitions with ten seeds, the
+   economic comparisons and the robustness checks that test the networks against other models (broader search, sort
+   key, feature groups of Linear, matched size, samples without some assets; not the auxiliary, reference or
+   descriptive rows and not the check of the test with the Newey-West variance), and the Benjamini-Hochberg false
+   discovery rate over the same set; which significant verdicts survive.
 
 Output: results/main/tables/precision.csv, results/main/tables/global_multiplicity.csv
 """
@@ -32,20 +33,40 @@ sys.argv = sys.argv[:1]
 _spec.loader.exec_module(hyp)
 
 ECONOMIC = sb.E
-CHECKS = (("hypotheses_search.csv", ("K3a", "K3b", "K3c", "K14a", "K14b", "K14c", "K4a", "K4b")), ("hypotheses_checks.csv", ("K5a", "K5b", "K6", "K7")),
-         ("hypotheses_dropout.csv", ("K10a", "K10b (aux: sorted d0.3 vs MLP)")),
-         ("hypotheses_volcorr.csv", ("K15a", "K15b", "K15c")),
-         ("hypotheses_sample.csv", ("K17-H1", "K17-C1", "K18-H1", "K18-C1")))
-# sections of the scoreboard that repeat a comparison under other settings, and the family suffix of their rows
-SENSITIVITY = {"Repetitions with ten seeds (same test days), $h=1$": "repetition with ten seeds, $h=1$"}
-
-
-def family_label(part, section, label):
-    """Part and family of a scoreboard row; the rows of a sensitivity section get the part 'sensitivity' and the
-    setting in the family name, so that they cannot be mistaken for the main family of the same comparison."""
-    if section in SENSITIVITY:
-        return "sensitivity", f"{label}: {SENSITIVITY[section]}"
-    return part, label
+LINEAR, ROUTES = sb.LINEAR_TESTS, sb.R
+# (part, rows): rows as in the scoreboard, (family, file, filter[, suffix of the results directory of the stocks])
+SETS = [
+    ("main", [r for r in sb.ROWS if r[1] is not None]),
+    ("main", [("Symmetric vs counterpart on 54 stocks, $h=1,5$", ROUTES, dict(hypothesis="B4"), "_stocks54")]),
+    ("sensitivity", [
+        ("Symmetric vs counterpart, repetition with ten seeds, $h=1$", LINEAR, dict(hypothesis="K1-H1", h=1), "_stocks"),
+        ("Symmetric vs counterpart averaged over orderings, repetition with ten seeds, $h=1$", LINEAR,
+         dict(hypothesis="K1-B3", h=1), "_stocks"),
+        ("Symmetric vs counterpart on 54 stocks, repetition with ten seeds, $h=1$", LINEAR, dict(hypothesis="K1-B4", h=1),
+         "_stocks54")]),
+    ("economic", [
+        ("Minimum variance: symmetric vs counterpart", ECONOMIC, dict(hypothesis="H1-minvar")),
+        *[(f"Volatility targeting: symmetric vs counterpart, $h={h}$", ECONOMIC, dict(hypothesis="H1-voltarget", h=h))
+          for h in (1, 5, 22)],
+        *[(f"Volatility targeting: symmetric vs best classical, $h={h}$", ECONOMIC, dict(hypothesis="H2-voltarget", h=h))
+          for h in (1, 5, 22)]]),
+]
+# robustness checks: file and the comparisons of each label, named in words
+CHECKS = (("hypotheses_search.csv", {
+              "K3a": "Broader search, selected at $h=5$: symmetric vs counterpart",
+              "K3b": "Broader search, selected at $h=5$: networks vs Linear",
+              "K3c": "Broader search, selected at $h=5$: symmetric vs best classical",
+              "K14a": "Broader search, selected at the horizon: symmetric vs counterpart",
+              "K14b": "Broader search, selected at the horizon: networks vs Linear",
+              "K14c": "Broader search, selected at the horizon: symmetric vs best classical",
+              "K4a": "MLP sorted by asset index vs MLP",
+              "K4b": "MLP-sorted vs MLP sorted by asset index"}),
+          ("hypotheses_checks.csv", {"K6": "Linear without a feature group vs Linear",
+                                     "K7": "Deep Sets vs networks of matched size"}),
+          ("hypotheses_sample.csv", {"K17-H1": "Without the top-decile stocks: symmetric vs counterpart",
+                                     "K17-C1": "Without the top-decile stocks: symmetric vs Linear",
+                                     "K18-H1": "Without USO and UNG: symmetric vs counterpart",
+                                     "K18-C1": "Without USO and UNG: symmetric vs Linear"}))
 
 
 def family_rows(root, fname, flt):
@@ -79,13 +100,8 @@ def bh(p):
 
 if __name__ == "__main__":
     prec, allrows = [], []
-    for scoreboard_part, rows in (("main", sb.ROWS), ("secondary", sb.ROWS_SUPP)):
-        section = None
-        for lbl, fname, flt, *alt in rows:
-            if fname is None:
-                section = lbl
-                continue
-            part, family = family_label(scoreboard_part, section, lbl)
+    for part, rows in SETS:
+        for family, fname, flt, *alt in rows:
             roots = [(u, r) for u, r in sb.UNIVERSES]
             if alt:
                 roots = [("Stocks", Path(str(sb.BASE) + alt[0]))]
@@ -114,13 +130,13 @@ if __name__ == "__main__":
                 continue
             d = pd.read_csv(f)
             for r in d[d.hypothesis.isin(keep)].itertuples():
-                allrows.append(dict(part="robustness checks", family=f"{r.hypothesis}, $h={r.h}$, {r.block}", universe=u,
-                                    model=r.model, benchmark=r.benchmark, mean_diff=r.mean_diff, p=r.p,
+                allrows.append(dict(part="robustness checks", family=f"{keep[r.hypothesis]}, $h={r.h}$, {r.block}",
+                                    universe=u, model=r.model, benchmark=r.benchmark, mean_diff=r.mean_diff, p=r.p,
                                     p_holm=r.p_holm, verdict=r.verdict))
     P = pd.DataFrame(prec)
     out = sb.BASE / "main" / "tables"
     P.to_csv(out / "precision.csv", index=False)
-    # a comparison listed in two families (H2 has the same benchmark with and without the range-based models) counts once
+    # a comparison listed in two families counts once
     A = pd.DataFrame(allrows).drop_duplicates(["universe", "model", "benchmark", "mean_diff", "p"], ignore_index=True)
     A["p_global_holm"] = hyp.holm(A.p.to_numpy())
     A["p_global_bh"] = bh(A.p.to_numpy())

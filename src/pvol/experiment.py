@@ -12,19 +12,7 @@ from .dataset import SEQ_MARGIN, PanelGPU, make_split, origins_in_year, year_bou
 from .portfolios import load, make_eval_portfolios, save
 from .train import predict_portfolios, realized_targets, train_model
 
-HELDOUT_SEED = 2026
 TUNED_HP = RESULTS / "tuning" / "best_hp.json"
-
-
-def heldout_assets(panel_np, frac=0.22, seed=HELDOUT_SEED):
-    """Stratified (by asset class) random subset of assets that is never used during training in exp 'heldout'."""
-    rng = np.random.default_rng(seed)
-    out = []
-    for c in sorted(set(panel_np["asset_class"])):
-        ids = np.where(panel_np["asset_class"] == c)[0]
-        k = max(1, int(round(frac * len(ids))))
-        out += rng.choice(ids, size=k, replace=False).tolist()
-    return sorted(out)
 
 
 def save_atomic(path, arr):
@@ -34,32 +22,21 @@ def save_atomic(path, arr):
 
 
 class Experiment:
-    """exp='main': all assets of the universe. exp='heldout': train without the held-out assets (12 of 54 funds, 28 of
-    122 stocks) and evaluate on portfolios composed only of them."""
+    """exp='main': all assets of the universe, evaluated on the portfolios of portfolios.make_eval_portfolios."""
 
     def __init__(self, name, panel_np, device="cuda"):
         self.name = name
         self.np = panel_np
         self.dir = RESULTS / name
         (self.dir / "tables").mkdir(parents=True, exist_ok=True)
-        tickers = panel_np["tickers"]
-        if name == "main":
-            self.train_ids = None
-            ports = make_eval_portfolios(tickers)
-        elif name == "heldout":
-            held = heldout_assets(panel_np)
-            self.train_ids = [i for i in range(len(tickers)) if i not in held]
-            groups = {"H5": (5, "long_only", 1.0), "H10": (10, "long_only", 1.0), "H10-EW": (10, "long_only", np.inf)}
-            ports = make_eval_portfolios(tickers, pool_ids=held, groups=groups, structured=False)
-            (self.dir / "heldout_assets.json").write_text(json.dumps([str(tickers[i]) for i in held]))
-        else:
+        if name != "main":
             raise ValueError(name)
         path = self.dir / "portfolios.json"
         if not path.exists():
-            save(ports, path)
+            save(make_eval_portfolios(panel_np["tickers"]), path)
         self.portfolios = load(path)
         self.perm_portfolios = self._perm_set()
-        self.panel = PanelGPU(panel_np, device=device, asset_ids=self.train_ids)
+        self.panel = PanelGPU(panel_np, device=device)
 
     def _perm_set(self, group="N10", n_ports=100, n_perm=5, seed=777):
         """The same portfolios with the assets listed in n_perm different orders (for permutation-consistency)."""
@@ -67,7 +44,7 @@ class Experiment:
         if path.exists():
             return load(path)
         rng = np.random.default_rng(seed)
-        base = [(j, p) for j, p in enumerate(self.portfolios) if p["group"] in (group, "H10")][:n_ports]
+        base = [(j, p) for j, p in enumerate(self.portfolios) if p["group"] == group][:n_ports]
         out = []
         for k in range(n_perm):
             for j, p in base:
@@ -94,8 +71,7 @@ class Experiment:
         return t_idx
 
     # neural networks
-    def run_nn(self, name, h, seeds, hp=None, cfg=None, years=TEST_YEARS, tag=None, skip_existing=True, train_years=None,
-               tta_k=0):
+    def run_nn(self, name, h, seeds, hp=None, cfg=None, years=TEST_YEARS, tag=None, skip_existing=True, tta_k=0):
         d = self.hdir(h)
         tag = tag or name
         for seed in seeds:
@@ -104,7 +80,7 @@ class Experiment:
                 continue
             parts, perm_parts = [], []
             for y in years:
-                split = make_split(self.panel.dates, self.panel.first_valid, y, h, train_years=train_years)
+                split = make_split(self.panel.dates, self.panel.first_valid, y, h)
                 model, info = train_model(name, self.panel, split, h, seed, cfg=cfg, hp=hp)
                 t_idx = origins_in_year(self.panel.dates, y, h)
                 parts.append(predict_portfolios(model, name, self.panel, self.portfolios, t_idx, tta_k=tta_k))
@@ -120,7 +96,7 @@ class Experiment:
             save_atomic(out, np.concatenate(parts).astype(np.float32))
 
     # classical benchmarks
-    def run_baselines(self, h, years=TEST_YEARS, which=("HIST", "EWMA", "HAR", "HARX", "GARCH", "GJR", "DCC")):
+    def run_baselines(self, h, years=TEST_YEARS, which=("EWMA", "HAR", "GARCH", "GJR", "DCC")):
         d = self.hdir(h)
         R = self.np["R"].astype(np.float64)
         S = self.np["S_ewma"]
@@ -133,18 +109,10 @@ class Experiment:
             fit_end = year_bounds(dates, y - 1)[1]
             fit_idx = np.arange(fv + SEQ_MARGIN, fit_end - h + 1)
             rps = [bl.portfolio_returns(R, p) for p in self.portfolios]
-            if "HIST" in which:
-                preds["HIST"].append(np.column_stack([bl.hist_forecast(rp, t_idx) for rp in rps]))
             if "EWMA" in which:
                 preds["EWMA"].append(np.column_stack([bl.ewma_forecast(S, p, t_idx) for p in self.portfolios]))
             if "HAR" in which:
                 preds["HAR"].append(np.column_stack([bl.har_forecast(rp, fit_idx, t_idx, h)[0] for rp in rps]))
-            if "HARX" in which:
-                names = list(self.np["feat_names"])
-                fidx = [names.index(f"log_rng_{k}") for k in (1, 5, 22)]
-                preds["HARX"].append(np.column_stack([
-                    bl.harx_forecast(rp, self.np["X"], self.np["P"], p, fit_idx, t_idx, h, fidx)[0]
-                    for rp, p in zip(rps, self.portfolios)]))
             if "GARCH" in which:
                 preds["GARCH"].append(bl.run_garch_many(R, self.portfolios, fit_end, t_idx, h))
             if "GJR" in which:

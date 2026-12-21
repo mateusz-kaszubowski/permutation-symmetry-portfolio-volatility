@@ -87,7 +87,7 @@ def test_render_defines_macro_with_error_for_unknown_keys():
 
 
 def _synthetic(root):
-    """A results folder of two universes with H1 verdicts and in-range losses of five pairs at three horizons."""
+    """A results folder of two universes with verdicts against the counterparts and in-range losses of five pairs at three horizons."""
     pairs = [("DeepSets", "MLP"), ("PENet", "MLP"), ("SetTransformer", "MLP"), ("SetGRU", "GRU"), ("EQCov", "MLP")]
     for u, decided in (("results", 0), ("results_stocks", 2)):
         tab = root / u / "main" / "tables"
@@ -212,7 +212,7 @@ def test_real_spot_checks(real):
     assert real["mse.Linear.cases.of"] == "all six"
     assert (real["raw.etf.decided.of"], real["rawlin.etf.decided.of"]) == ("all four", "all five")
     prec = pd.read_csv(REPL / "results" / "main" / "tables" / "precision.csv")
-    lin = prec[(prec.part == "main") & prec.family.str.startswith("C1")].groupby("h").halfwidth.max()
+    lin = prec[(prec.part == "main") & prec.family.str.startswith("Symmetric vs Linear, $h=")].groupby("h").halfwidth.max()
     assert (real["precision.h5.lin.hw"], real["precision.h22.lin.hw"]) == (f"{lin[5]:.1f}", f"{lin[22]:.1f}")
     assert (real["sample.days"], real["origins.year"]) == ("4,716", "250--253")
     assert (real["origins.last.h1"], real["origins.last.h5"], real["origins.last.h22"]) == ("178", "174", "157")

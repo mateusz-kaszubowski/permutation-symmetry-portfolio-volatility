@@ -1,14 +1,9 @@
-"""Range-based and factor benchmarks (the gradient-boosting benchmark is in scripts/27_gbm.py).
+"""Range-based benchmarks.
 
-HAR-WLS   HAR of Corsi (2009) on squared portfolio returns, weighted least squares with weights 1/fitted^2 (3 iterations),
-          i.e. a QLIKE-consistent estimator (the OLS HAR is dominated by the largest days).
 LogHAR-X  regression of log y on the logs of the HAR components and of the range-based portfolio variance (1/5/22 days);
           the forecast is exp(fit) times the smearing factor mean(exp(residual)) (Duan, 1983).
 HEAVY     Shephard and Sheppard (2010): conditional variance driven by the lagged range-based portfolio variance, plus an
           equation for that measure; both estimated by Gaussian QML; multi-step forecasts in closed form.
-PCA-F     EWMA volatilities with a five-factor statistical correlation model of the last 250 days (principal components
-          of the sample correlation matrix plus a diagonal residual).
-GBM       histogram gradient boosting (Poisson loss, log link) of y / EWMA on the features of the linear set benchmark.
 All forecasts are average daily portfolio variances over t+1..t+h; parameters fixed within the test year, filters
 updated daily, as for the other classical benchmarks.
 """
@@ -16,27 +11,12 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.signal import lfilter
 
-from .baselines import har_design, hist_forecast, range_portfolio_var
-from .config import VAR_FLOOR
+from .baselines import har_design, range_portfolio_var
 
 
 def _target(rp, idx, h):
     c = np.concatenate([[0.0], np.cumsum(rp**2)])
     return (c[idx + h + 1] - c[idx + 1]) / h
-
-
-# HAR-WLS
-def har_wls_forecast(rp, fit_idx, t_idx, h, iters=3):
-    y = _target(rp, fit_idx, h)
-    Z = har_design(rp, fit_idx)
-    beta, *_ = np.linalg.lstsq(Z, y, rcond=None)
-    floor = 0.05 * y.mean()
-    for _ in range(iters):
-        f = np.maximum(Z @ beta, floor)
-        sw = 1.0 / f
-        beta, *_ = np.linalg.lstsq(Z * sw[:, None], y * sw, rcond=None)
-    f = har_design(rp, t_idx) @ beta
-    return np.where(f > VAR_FLOOR, f, hist_forecast(rp, t_idx))
 
 
 # LogHAR-X
@@ -105,15 +85,3 @@ def heavy_forecasts(rp, rk, fit_lo, fit_end, t_idx, horizons):
 
 
 # PCA factor correlation model
-def pca_factor_covs(R, S_ewma, t_idx, k=5, window=250):
-    """Covariance forecasts D (V_k L_k V_k' + diag residual) D for every origin, D from the EWMA covariance."""
-    out = np.empty((len(t_idx), R.shape[1], R.shape[1]))
-    for j, t in enumerate(t_idx):
-        C = np.corrcoef(R[t - window + 1 : t + 1].T)
-        lam, V = np.linalg.eigh(C)
-        Vk, lk = V[:, -k:], lam[-k:]
-        Cf = (Vk * lk) @ Vk.T
-        Cf[np.diag_indices_from(Cf)] = 1.0
-        d = np.sqrt(np.diag(S_ewma[t]).astype(np.float64))
-        out[j] = Cf * d[:, None] * d[None, :]
-    return out

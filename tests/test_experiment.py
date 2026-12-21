@@ -34,16 +34,9 @@ def results(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_heldout_assets_stratified(small_panel):
-    held = ex.heldout_assets(small_panel)
-    classes = small_panel["asset_class"]
-    assert held == sorted(held) and set(classes[held]) == set(classes)  # at least one asset of every class
-    assert held == ex.heldout_assets(small_panel)
-
-
 def test_experiment_main(small_panel, results):
     e = ex.Experiment("main", small_panel, device=DEV)
-    assert (results / "main" / "portfolios.json").exists() and e.train_ids is None
+    assert (results / "main" / "portfolios.json").exists()
     assert {p["group"] for p in e.portfolios} == {"N5", "N10", "N10-conc", "N10-EW", "N10-LS", "EW-all"}
     perm = json.loads((results / "main" / "perm_portfolios.json").read_text())
     assert perm == ex.Experiment("main", small_panel, device=DEV).perm_portfolios  # reused, not redrawn
@@ -51,16 +44,6 @@ def test_experiment_main(small_panel, results):
     t = e.write_targets(1)
     y = np.load(results / "main" / "h1" / "targets.npy")
     assert y.shape == (len(t), len(e.portfolios)) and (y >= 0).all()
-
-
-def test_experiment_heldout(small_panel, results):
-    e = ex.Experiment("heldout", small_panel, device=DEV)
-    held = json.loads((results / "heldout" / "heldout_assets.json").read_text())
-    tick = list(small_panel["tickers"])
-    held_ids = {tick.index(t) for t in held}
-    assert set(e.train_ids) == set(range(len(tick))) - held_ids
-    assert all(set(p["ids"]) <= held_ids for p in e.portfolios)
-    assert set(e.panel.asset_ids.tolist()) == set(e.train_ids)
 
 
 @pytest.mark.usefixtures("results")
@@ -86,10 +69,10 @@ def test_run_nn_saves_and_skips(small_panel, results, capsys):
 def test_run_baselines(small_panel, results):
     e = ex.Experiment("main", small_panel, device=DEV)
     e.portfolios = e.portfolios[:2] + e.portfolios[-1:]
-    e.run_baselines(5, years=(2021,), which=("HIST", "EWMA", "HAR", "HARX", "GARCH", "GJR", "DCC"))
+    e.run_baselines(5, years=(2021,))
     d = results / "main" / "h5"
     n = len(origins_in_year(e.panel.dates, 2021, 5))
-    for k in ("HIST", "EWMA", "HAR", "HARX", "GARCH", "GJR", "DCC"):
+    for k in ("EWMA", "HAR", "GARCH", "GJR", "DCC"):
         f = np.load(d / "preds" / f"{k}.npy")
         assert f.shape == (n, 3) and np.isfinite(f).all(), k
     dcc = json.loads((d / "info" / "DCC__y2021.json").read_text())

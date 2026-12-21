@@ -420,9 +420,8 @@ def kurtosis_h22(ctx):
 def comparison_kind(family):
     """The kind of a comparison in the multiplicity and precision tables: counterpart, best classical or Linear in the
     main design, or None."""
-    for kind, starts in (("cp", ("H1: symmetric vs counterpart", "Symmetric vs counterpart, $h=")),
-                         ("best", ("H2: symmetric vs best classical", "Symmetric vs best classical")),
-                         ("lin", ("C1: symmetric vs Linear", "Symmetric vs Linear, $h="))):
+    for kind, starts in (("cp", "Symmetric vs counterpart, $h="), ("best", "Symmetric vs best classical, $h="),
+                         ("lin", "Symmetric vs Linear, $h=")):
         if family.startswith(starts):
             return kind
     return None
