@@ -154,6 +154,13 @@ def test_stored_tuning_choices_exist():
     assert hp["MLP-sorted"]["dropout"] == 0.1 and hp["MLP"]["dropout"] == 0.3
 
 
+def test_levels_only_of_the_reported_variants():
+    names = ["EWMA", "HEAVY", "HIST", "GBM", "VolCorr", "MLP", "MLP-P50s", "GRU-TTA", "DeepSets-wideh", "MLP-idsort-RAW",
+             "Linear-noeuler", "DeepSets-L", "MLP-small", "SetTransformerPos-P500s", "DeepSetsP-RAW", "MLP-K2", "PENet-N54",
+             "EQCov-P2", "Linear-RF", "MLP-sorted-P50-d3", "MLP-tsort", "PortMLP-P2"]
+    assert routes.reported(names) == names[:2] + names[5:15]
+
+
 def test_minvar_tests_compare_with_counterparts(rng):
     """Minimum variance: every symmetric network against its counterpart, nothing against a classical model."""
     econ = load_script("17_economic_tests.py")

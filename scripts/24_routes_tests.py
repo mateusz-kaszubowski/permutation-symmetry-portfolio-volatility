@@ -17,7 +17,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from pvol.config import RESULTS, UNIVERSE_NAME  # noqa: E402
-from pvol.evaluate import daily_loss, dm_test, group_index, load_run, qlike  # noqa: E402
+from pvol.evaluate import CLASSICAL, NEURAL, daily_loss, dm_test, group_index, load_run, qlike  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("hyp", Path(__file__).with_name("15_hypotheses.py"))
 hyp = importlib.util.module_from_spec(_spec)
@@ -25,6 +25,16 @@ _spec.loader.exec_module(hyp)
 
 SYM = ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
 CP = {"DeepSets": "MLP", "PENet": "MLP", "SetTransformer": "MLP", "EQCov": "MLP", "SetGRU": "GRU"}
+# models and training variants whose levels are reported: every base model under every training condition
+BASES = CLASSICAL + NEURAL + ["DeepSetsP", "MLP-idsort", "MLP-small", "DeepSets-L", "Linear-noasset", "Linear-noeuler",
+                              "Linear-nopairs", "Linear-noport", "Linear-portonly"]
+SUFFIXES = ["", "-RAW", "-P50", "-P500", "-P50s", "-P500s", "-TTA", "-wide", "-wideh"]
+
+
+def reported(names):
+    """The names among `names` that are a base model with the suffix of one training condition, in the given order."""
+    keep = {b + s for b in BASES for s in SUFFIXES}
+    return [m for m in names if m in keep]
 
 
 def comparisons(L, ci, h, fam, block, pairs):
@@ -49,7 +59,7 @@ if __name__ == "__main__":
             rows += comparisons(L, ci, h, "B4", "in-range", [(a, CP[a]) for a in SYM])
             continue
         e = np.nanmean(L["EWMA"][:, ci])
-        for m in sorted(L):
+        for m in reported(sorted(L)):
             levels.append(dict(h=h, model=m, qlike_rel_ewma=np.nanmean(L[m][:, ci]) / e))
         rows += comparisons(L, ci, h, "A4", "in-range, main design", [("SetTransformer", "SetTransformerPos")])
         rows += comparisons(L, ci, h, "B2", "in-range, main design", [(a, "MLP-sorted") for a in SYM if a != "SetGRU"])
