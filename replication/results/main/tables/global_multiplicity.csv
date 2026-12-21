@@ -409,7 +409,7 @@ robustness checks,"MLP sorted by asset index vs MLP, $h=5$, main design",ETF,MLP
 robustness checks,"MLP sorted by asset index vs MLP, $h=5$, raw inputs",ETF,MLP-idsort-RAW,MLP-RAW,0.0053104363462038,0.1267501666650076,0.633750833325038,indistinguishable,1.0,0.3736112055506653
 robustness checks,"MLP sorted by asset index vs MLP, $h=5$, pool 50",ETF,MLP-idsort-P50,MLP-P50,0.0006583506448657,0.9043065485269232,1.0,indistinguishable,1.0,0.9267644926128566
 robustness checks,"MLP-sorted vs MLP sorted by asset index, $h=5$, main design",ETF,MLP-sorted,MLP-idsort,0.0019985662363919,0.6955638869568237,1.0,indistinguishable,1.0,0.7633936986281451
-robustness checks,"MLP-sorted vs MLP sorted by asset index, $h=5$, raw inputs",ETF,MLP-sorted-RAW,MLP-idsort-RAW,-0.0257363910529427,5.947148762099883e-10,2.973574381049942e-09,more accurate,3.6574964886914283e-07,7.362570167479655e-08
+robustness checks,"MLP-sorted vs MLP sorted by asset index, $h=5$, raw inputs",ETF,MLP-sorted-RAW,MLP-idsort-RAW,-0.0257363910529427,5.947148762099882e-10,2.9735743810499414e-09,more accurate,3.657496488691428e-07,7.362570167479654e-08
 robustness checks,"MLP-sorted vs MLP sorted by asset index, $h=5$, pool 50",ETF,MLP-sorted-P50,MLP-idsort-P50,-0.0124189750828784,0.0987307494602829,0.3949229978411316,indistinguishable,1.0,0.31931707622925043
 robustness checks,"Broader search, selected at $h=5$: symmetric vs counterpart, $h=22$, in-range",ETF,DeepSets-wide,MLP-wide,0.1084631525886812,0.3346789541808425,1.0,indistinguishable,1.0,0.5128083544433741
 robustness checks,"Broader search, selected at $h=5$: symmetric vs counterpart, $h=22$, in-range",ETF,PENet-wide,MLP-wide,0.0827511843259605,0.3639025738801968,1.0,indistinguishable,1.0,0.5275308974984586
