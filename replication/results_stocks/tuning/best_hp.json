@@ -1,10 +1,4 @@
 {
- "PortMLP": {
-  "hidden": [
-   128,
-   128
-  ]
- },
  "MLP": {
   "hidden": [
    512,
