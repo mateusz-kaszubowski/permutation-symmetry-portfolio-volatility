@@ -11,14 +11,11 @@ gen = load_script("64_paper_numbers.py")
 
 REPL = ROOT / "replication"
 PAPER = ROOT / "paper"
-TEXTS = sorted((PAPER / "sections").glob("*.tex")) + [PAPER / "supplement" / "supplement.tex"]
+TEXTS = sorted((PAPER / "sections").glob("*.tex"))
 
 # Decimal numbers that stay literal in the prose: design constants of the study, not results.
 ALLOWED = {
     "0.94": "decay of the RiskMetrics EWMA",
-    "0.900": "lower end of the EWMA-opt decay grid",
-    "0.905": "second point of the EWMA-opt decay grid",
-    "0.995": "upper end of the EWMA-opt decay grid",
     "0.99": "decay of the moving average of the weights",
     "0.3": "Dirichlet concentration of the evaluation and training portfolios",
     "0.01": "a difference of 0.01 in the loss ratio defines one pp",
@@ -26,26 +23,6 @@ ALLOWED = {
     "0.10": "target volatility of volatility targeting",
     "2.5": "level of each direction of the test and of the expected-shortfall backtest",
 }
-# Keys whose value differs from the number typed in the text (key: typed number); the typed number is kept until the
-# authors decide, and the key is generated but not yet used.
-DISAGREEMENTS = {
-    "pairs.etf.h5.main": "0.860",
-    "pairs.stocks.h5.main": "0.838",
-    "B3.change.max": "0.1",
-    "K6.other.max": "0.8",
-    "seeds.h1.max": "0.3",
-    "zero.Linear.median": "0.5--0.8",
-    "protocol.RF.h1.max": "0.2",
-    "perm.h5.stpos.p99": "10",
-    "C1.h22.ci.reach": "25",
-    "zero.five.median": "1--7",
-    "var.fhs.etf.green": "78--86",
-    "var.fhs.green": "66--91",
-    "time.GJR": "16--20",
-    "global.bh.H1.stocks.h1.word": "two",
-}
-
-
 def test_fmt_rounding():
     assert gen.fmt(0.94049, 3) == "0.940"
     assert gen.fmt(0.9455, 1) == "0.9"
@@ -121,15 +98,59 @@ def _synthetic(root):
 
 def test_synthetic_results_folder(tmp_path):
     ctx = _synthetic(tmp_path)
-    vals = gen.build(ctx, groups=[gen.group_h1])
-    assert vals["H1.stocks.h1.decided.word"] == "two"
+    vals = gen.build(ctx, groups=[gen.group_counterpart])
+    assert vals["cp.stocks.h1.decided.word"] == "two"
+    assert vals["cp.stocks.h1.models"] == "Deep Sets and PE-Net"
     # stocks one day ahead: 0.953-0.945, 0.953-0.946, 0.953-0.947, 0.956-0.948, 0.953-0.949
-    assert vals["H1.stocks.h1.gap"] == "0.4--0.8"
+    assert vals["cp.stocks.h1.gap"] == "0.4--0.8"
+    assert vals["cp.stocks.h1.gap.bound"] == "1"
     out1, out2 = tmp_path / "n1.tex", tmp_path / "n2.tex"
-    gen.main(["--out", str(out1)], ctx=ctx, groups=[gen.group_h1])
-    gen.main(["--out", str(out2)], ctx=ctx, groups=[gen.group_h1])
+    gen.main(["--out", str(out1)], ctx=ctx, groups=[gen.group_counterpart])
+    gen.main(["--out", str(out2)], ctx=ctx, groups=[gen.group_counterpart])
     assert out1.read_bytes() == out2.read_bytes()
-    assert "\\csname pv:H1.stocks.h1.decided.word\\endcsname{two}" in out1.read_text(encoding="utf-8")
+    assert "\\csname pv:cp.stocks.h1.decided.word\\endcsname{two}" in out1.read_text(encoding="utf-8")
+
+
+def test_model_lists_in_words():
+    assert gen.model_list(["SetGRU"]) == "Set-GRU"
+    assert gen.model_list(["SetTransformer", "SetGRU"]) == "the Set Transformer and Set-GRU"
+    assert gen.model_list(["PENet", "SetTransformer", "PENet"]) == "PE-Net and the Set Transformer"
+    assert gen.model_list(["LogHAR-X", "HEAVY", "GJR"], "or") == "LogHAR-X, HEAVY or GJR-GARCH"
+
+
+def _descriptives(root, days):
+    for u, n in (("results", days[0]), ("results_stocks", days[1])):
+        d = root / u / "descriptives"
+        d.mkdir(parents=True)
+        pd.DataFrame([dict(first_date="2007-12-19", last_date="2026-09-18", n_days=n)]).to_csv(d / "sample.csv",
+                                                                                               index=False)
+        rows = [dict(h=h, year=y, n=250 + (y - 2020) % 4 - (h == 22)) for h in (1, 5, 22) for y in range(2020, 2026)]
+        rows += [dict(h=h, year=2026, n=180 - h) for h in (1, 5, 22)]
+        pd.DataFrame(rows).to_csv(d / "origins_per_year.csv", index=False)
+    return gen.Ctx(etf=root / "results", stocks=root / "results_stocks", stocks54=root / "results_stocks54")
+
+
+def test_sample_length_and_origins_per_year(tmp_path):
+    vals = gen.build(_descriptives(tmp_path, (4716, 4716)), groups=[gen.group_sample])
+    assert vals["sample.days"] == "4,716"
+    assert vals["origins.year"] == "249--253"
+    assert (vals["origins.last.h1"], vals["origins.last.h5"], vals["origins.last.h22"]) == ("179", "175", "158")
+
+
+def test_sample_length_must_agree_between_universes(tmp_path):
+    with pytest.raises(ValueError):
+        gen.build(_descriptives(tmp_path, (4716, 4700)), groups=[gen.group_sample])
+
+
+def test_kurtosis_of_the_differentials(tmp_path):
+    tab = tmp_path / "results" / "main" / "tables"
+    tab.mkdir(parents=True)
+    ctx = gen.Ctx(etf=tmp_path / "results")
+    assert gen.kurtosis_h22(ctx) == "XX"  # placeholder until the differentials are evaluated
+    pd.DataFrame(dict(h=[5, 22, 22, 22, 22, 22], model=["PENet", "DeepSets", "PENet", "SetTransformer", "SetGRU",
+                                                        "EQCov"], kurtosis=[9.0, 150.0, 210.0, 198.0, 260.0, 120.0])
+                 ).to_csv(tab / "differential_kurtosis.csv", index=False)
+    assert gen.kurtosis_h22(ctx) == "198"
 
 
 @pytest.fixture(scope="module")
@@ -169,13 +190,18 @@ def test_real_spot_checks(real):
     assert real["loss.stocks.h5.Linear"] == f"{linear:.3f}"
     hyp = pd.read_csv(REPL / "results_stocks" / "main" / "tables" / "hypotheses.csv")
     h1 = hyp[(hyp.hypothesis == "H1") & (hyp.h == 1) & (hyp.block == "in-range")]
-    assert real["H1.stocks.h1.decided.word"] == gen.word((h1.verdict == "more accurate").sum())
+    assert real["cp.stocks.h1.decided.word"] == gen.word((h1.verdict == "more accurate").sum())
     sym = ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
     etf = pd.read_csv(REPL / "results" / "main" / "tables" / "losses_h1.csv")
     v = etf[(etf.block == "in-range") & etf.model.isin(sym)].qlike_rel_ewma
     assert real["overall.etf.h1.sym"] == f"{v.min():.3f}--{v.max():.3f}"
     glob = pd.read_csv(REPL / "results" / "main" / "tables" / "global_multiplicity.csv")
     assert real["global.n"] == str(len(glob))
+    assert real["classical.n.word"] == "eight" and real["spa.n.word"] == "eight"
+    assert (real["sample.days"], real["origins.year"]) == ("4,716", "250--253")
+    assert (real["origins.last.h1"], real["origins.last.h5"], real["origins.last.h22"]) == ("178", "174", "157")
+    assert real["longshort.stocks.models"] == "PE-Net and the Set Transformer"
+    assert real["global.bh.cp.stocks.h1.word"] == "three"
 
 
 @pytest.mark.skipif(not (PAPER / "sections").is_dir(), reason="the manuscript is not in this checkout")
@@ -187,8 +213,6 @@ def test_manuscript_uses_only_generated_numbers():
     for p in TEXTS:
         s = p.read_text(encoding="utf-8")
         used |= set(re.findall(r"\\pv\{([^}]+)\}", s))
-        if p.name == "supplement.tex":
-            s = s[s.index("\\begin{document}"):]
         prose = re.sub(r"%.*", "", s)
         prose = re.sub(r"\\pv\{[^}]+\}", "", prose)
         prose = re.sub(r"\\(ref|label|cite|citep|citet|input|includegraphics|url)(\[[^\]]*\])?\{[^}]*\}", "", prose)
@@ -196,6 +220,5 @@ def test_manuscript_uses_only_generated_numbers():
         for m in re.findall(r"(?<![\w.])\d+\.\d+", prose):
             literals.setdefault(m, p.name)
     assert used - defined == set(), "keys used in the text but not generated"
-    assert defined - used == set(DISAGREEMENTS), "keys generated but not used in the text"
-    typed = {x for v in DISAGREEMENTS.values() for x in re.findall(r"\d+\.\d+", v)}
-    assert set(literals) - set(ALLOWED) - typed == set(), f"decimal literals left in the prose: {literals}"
+    assert defined - used == set(), "keys generated but not used in the text"
+    assert set(literals) - set(ALLOWED) == set(), f"decimal literals left in the prose: {literals}"
