@@ -409,6 +409,39 @@ def group_information(ctx, N):
     N["info.sym.max"] = fmt(sym.loss_pp.max(), 1)
 
 
+def signed_range(values, d):
+    """'lo to hi' with d decimals, negative ends in math mode; one value when both ends print alike."""
+    ends = [fmt(v, d) for v in (min(values), max(values))]
+    ends = [f"${e}$" if e.startswith("-") else e for e in ends]
+    return ends[0] if ends[0] == ends[1] else f"{ends[0]} to {ends[1]}"
+
+
+def group_cutoff(ctx, N):
+    """Classical models estimated on the data up to the end of Y-2: comparisons of the networks of the main design with
+    the best classical model decided for a network at h=1 and h=5, and the change of the loss of the best classical
+    model (Y-2 minus Y-1, in pp of the EWMA loss from the unrounded ratios): its largest absolute value at h=1 and h=5
+    and its range at h=22; XX until the results exist."""
+    keys = ["cutoff.decided.none", "cutoff.best.change.h15", "cutoff.best.change.h22"]
+    files = ("hypotheses_cutoff.csv", "cutoff_levels.csv")
+    if not all((ctx.root(u) / "main" / "tables" / f).exists() for u in UNIV for f in files):
+        print("hypotheses_cutoff.csv missing: run scripts/66_equal_cutoff.py", file=sys.stderr)
+        for k in keys:
+            N[k] = "XX"
+        return
+    d = pd.concat([ctx.t(u, "hypotheses_cutoff.csv") for u in UNIV])
+    if n_more(d):
+        raise ValueError("the text states that the comparisons with the best classical model are unchanged under the "
+                         "equal cutoff: no comparison decided for a network at any horizon")
+    N.count("cutoff.decided", n_more(d[d.h.isin((1, 5))]), "none")
+    change = {}
+    for u in UNIV:
+        lev = ctx.t(u, "cutoff_levels.csv").set_index(["h", "cutoff"]).qlike_rel_ewma
+        for h in sorted(set(lev.index.get_level_values(0))):
+            change.setdefault(h, []).append(100 * (lev[h, "Y-2"] - lev[h, "Y-1"]))
+    N["cutoff.best.change.h15"] = fmt(max(abs(v) for h in (1, 5) for v in change[h]), 2)
+    N["cutoff.best.change.h22"] = signed_range(change[22], 1)
+
+
 def group_robust(ctx, N):
     """Robustness of the one-day advantage for the stocks: 54 stocks, ten seeds, another test, tuning and sample."""
     b4 = sel(ctx.t("stocks54", "hypotheses_routes.csv"), hypothesis="B4")
@@ -614,9 +647,10 @@ def group_econ(ctx, N):
     N.count("minvar.etf.decided", n_more(e["etf"]), "none")
     N["minvar.stocks.sym"] = fmt_range(100 * won.loss_a, 1)
     N["minvar.stocks.counterpart"] = fmt_range(100 * won.loss_b, 1)
-    c = {u: ctx.t(u, "compute_cost.csv").set_index("model").ms_10_cpu for u in UNIV}
-    for m in ("GJR", "HEAVY"):
-        N[f"time.{m}"] = fmt_range([c[u][m] / 1000 for u in UNIV], 0)
+    c = {u: ctx.t(u, "compute_cost.csv").set_index("model") for u in UNIV}
+    for m in ("GJR", "HEAVY"):  # estimation for a new portfolio, seconds per 1,000 portfolios on one CPU core
+        N[f"time.{m}"] = fmt_range([c[u].est_10_cpu[m] / 1000 for u in UNIV], 0)
+    N["time.cpu"] = fmt_range([c[u].ms_10_cpu[m] for u in UNIV for m in ["Linear"] + SYM], 0)
 
 
 def group_other(ctx, N):
@@ -704,7 +738,7 @@ def group_models(ctx, N):
 
 
 GROUPS = [group_sample, group_counterpart, group_overall, group_rq1, group_rq2, group_robust, group_linear,
-          group_tests, group_econ, group_other, group_discussion, group_models, group_information]
+          group_tests, group_econ, group_other, group_discussion, group_models, group_information, group_cutoff]
 
 
 def build(ctx=None, groups=None):
