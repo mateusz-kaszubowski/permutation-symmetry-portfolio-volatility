@@ -165,7 +165,7 @@ if __name__ == "__main__":
           "54 stocks: a subsample of the size of the ETF universe. Broader search: 21 configurations per model, three "
           "validation years, per universe, against Linear with all seven networks (the five symmetric ones, the MLP "
           "and the GRU), so that ($-k$) can count an unconstrained network. Ten seeds: the main runs with five more "
-          "seeds. Newey--West: the test with that long-run variance and the HLN correction. Without USO and UNG "
+          "seeds. Newey--West: the test with that long-run variance and the Harvey--Leybourne--Newbold correction. Without USO and UNG "
           "(funds) or the twelve stocks with the highest total return (stocks): in-range portfolios that hold none of "
           "them. Matched size: Deep Sets against an MLP of its size and a Deep Set of the size of the MLP. Feature "
           "groups: Linear without the group against Linear; ($-k$): removing the group makes Linear less accurate in "
