@@ -63,6 +63,11 @@ def ppd(a, b, absolute=False):
     return fmt(abs(v) if absolute else v, 1)
 
 
+def raw_loss(ctx, u, model, variant):
+    """Loss of a variant against the model of the main design (h=5) in pp, from the loss ratios as printed."""
+    return float(ppd(ctx.lev(u, 5, variant), ctx.lev(u, 5, model)))
+
+
 def pp(x, d=1):
     """A difference of loss ratios (or a share) in pp or per cent, from the unrounded value."""
     return fmt(100 * x, d)
@@ -377,8 +382,8 @@ def group_rq2(ctx, N):
 
 def group_information(ctx, N):
     """Every model of the main design against its raw-input version (h=5): comparisons decided in favor of the main
-    design, overall and for the unconstrained networks and Linear, and the losses with raw inputs (raw minus main) in pp
-    of the in-range EWMA loss, for those models and for PE-Net, the Set Transformer and Set-GRU; XX until the tests
+    design, overall and for the MLP, the GRU and Linear, and the losses with raw inputs (raw minus main, from the loss
+    ratios as printed) in pp, for those models and for PE-Net, the Set Transformer and Set-GRU; XX until the tests
     exist."""
     keys = ["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"]
     if not all((ctx.root(u) / "main" / "tables" / "hypotheses_information.csv").exists() for u in UNIV):
@@ -386,14 +391,15 @@ def group_information(ctx, N):
         for k in keys:
             N[k] = "XX"
         return
-    unconstrained, symmetric = ("MLP", "MLP-idsort", "GRU", "Linear"), ("PENet", "SetTransformer", "SetGRU")
+    unconstrained, symmetric = ("MLP", "GRU", "Linear"), ("PENet", "SetTransformer", "SetGRU")
     rows = []
     for u in UNIV:
-        ewma = sel(ctx.t(u, "losses_h5.csv"), block="in-range", model="EWMA").qlike.item()
         d = sel(ctx.t(u, "hypotheses_information.csv"), hypothesis="information")
-        rows.append(d.assign(loss_pp=-100 * d.mean_diff / ewma))
+        rows.append(d.assign(loss_pp=[raw_loss(ctx, u, m, b) for m, b in zip(d.model, d.benchmark)]))
     d = pd.concat(rows)
     unc, sym = d[d.model.isin(unconstrained)], d[d.model.isin(symmetric)]
+    if len(unc) != len(unconstrained) * len(UNIV):
+        raise ValueError("the text counts the comparisons of the MLP, the GRU and Linear in both universes")
     if 2 * n_more(d) > len(d) or (d.verdict == "less accurate").any() or n_more(sym):
         raise ValueError("the text describes the losses with raw inputs as decided in a minority of the comparisons, "
                          "none in favor of raw inputs and none for PE-Net, the Set Transformer or Set-GRU")
@@ -466,7 +472,7 @@ def group_linear(ctx, N):
 
     for u in UNIV:
         N[f"lin.{u}.h22.sym"] = fmt_range([ctx.rel(u, 22, m) for m in SYM], 3)
-        N[f"rawlin.{u}.Linear.loss"] = pp(ctx.lev(u, 5, "Linear-RAW") - ctx.lev(u, 5, "Linear"))
+        N[f"rawlin.{u}.Linear.loss"] = fmt(raw_loss(ctx, u, "Linear", "Linear-RAW"), 1)
         c2 = sel(ctx.t(u, "hypotheses_raw.csv"), hypothesis="C2")
         N.share(f"rawlin.{u}.decided", n_more(c2), len(c2))
     c2 = sel(ctx.t("etf", "hypotheses_raw.csv"), hypothesis="C2")

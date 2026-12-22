@@ -181,22 +181,32 @@ def test_information_numbers_wait_for_the_tests(tmp_path):
     gen.group_information(ctx, N)
     assert N == dict.fromkeys(["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"], "XX")
 
+    ind, more, less = "indistinguishable", "more accurate", "less accurate"
+    # loss ratios relative to EWMA; the losses with raw inputs are computed from the ratios as printed
+    levels = {"MLP": 0.8512, "MLP-RAW": 0.9104, "GRU": 0.8784, "GRU-RAW": 1.1008, "Linear": 0.854, "Linear-RAW": 0.894,
+              "MLP-idsort": 0.85, "MLP-idsort-RAW": 0.86, "PENet": 0.848, "PENet-RAW": 0.85, "SetGRU": 0.85,
+              "SetGRU-RAW": 0.87, "DeepSets": 0.857, "DeepSets-RAW": 0.873}
+    for root in roots.values():
+        pd.DataFrame(dict(h=5, model=list(levels), qlike_rel_ewma=list(levels.values()))).to_csv(
+            root / "main" / "tables" / "routes_levels.csv", index=False)
+
     def write(verdicts):
         for root in roots.values():
             pd.DataFrame(dict(hypothesis="information", h=5, block="in-range",
-                              model=["MLP", "GRU", "Linear", "PENet", "SetGRU", "DeepSets"],
-                              benchmark=["MLP-RAW", "GRU-RAW", "Linear-RAW", "PENet-RAW", "SetGRU-RAW", "DeepSets-RAW"],
-                              mean_diff=[-0.03, -0.1, -0.02, 0.001, -0.01, -0.02],
-                              verdict=verdicts)).to_csv(root / "main" / "tables" / "hypotheses_information.csv",
-                                                        index=False)
+                              model=["MLP", "GRU", "Linear", "PENet", "SetGRU", "DeepSets", "MLP-idsort"],
+                              benchmark=["MLP-RAW", "GRU-RAW", "Linear-RAW", "PENet-RAW", "SetGRU-RAW", "DeepSets-RAW",
+                                         "MLP-idsort-RAW"],
+                              mean_diff=[-0.03, -0.1, -0.02, 0.001, -0.01, -0.02, -0.005],
+                              verdict=verdicts + [more])).to_csv(
+                root / "main" / "tables" / "hypotheses_information.csv", index=False)
 
-    ind, more, less = "indistinguishable", "more accurate", "less accurate"
     write([more, more, ind, ind, ind, ind])
     N = gen.Numbers()
     gen.group_information(ctx, N)
-    assert (N["info.decided.of"], N["info.unc.decided.of"]) == ("four of the twelve", "four of the six")
-    assert N["info.unc.gap"] == "4.0--20.0"  # raw minus main over MLP, GRU and Linear: 100 * 0.02 / 0.5 = 4 pp
-    assert N["info.sym.max"] == "2.0"  # PE-Net, the Set Transformer and Set-GRU, never decided
+    # MLP-idsort, invariant by sorting, counts in the total but not among the unconstrained networks and Linear
+    assert (N["info.decided.of"], N["info.unc.decided.of"]) == ("six of the fourteen", "four of the six")
+    assert N["info.unc.gap"] == "4.0--22.3"  # MLP 0.910 - 0.851, GRU 1.101 - 0.878, Linear 0.894 - 0.854
+    assert N["info.sym.max"] == "2.0"  # Set-GRU 0.870 - 0.850; PE-Net, the Set Transformer and Set-GRU never decided
     # the text describes the differences without a majority decided, none against the main design and none decided
     # for PE-Net, the Set Transformer or Set-GRU
     for verdicts in ([more, more, more, ind, ind, more], [more, ind, ind, ind, ind, less],
