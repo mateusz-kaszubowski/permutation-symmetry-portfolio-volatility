@@ -160,6 +160,14 @@ def test_chosen_configurations_only_of_the_tuned_models():
     assert chosen.to_dict() == {"MLP": 1.1, "GRU": 1.3}
 
 
+def test_holm_rejections():
+    """Rejections at 5% after a Holm correction over the given p-values (step-down, stops at the first acceptance)."""
+    assert gen.holm_rejections([0.0002, 0.0010, 0.0024, 0.0034, 0.0036, 0.0054, 0.0056, 0.0126]) == 8
+    assert gen.holm_rejections([0.0146, 0.0174, 0.0180, 0.0242, 0.11, 0.11, 0.55, 0.74]) == 0  # 8 * 0.0146 > 0.05
+    assert gen.holm_rejections([0.0, 0.0018, 0.0054, 0.018, 0.0192, 0.02, 0.11, 0.5]) == 3  # 5 * 0.018 > 0.05
+    assert gen.holm_rejections([0.04]) == 1 and gen.holm_rejections([]) == 0
+
+
 def test_kurtosis_of_the_differentials(tmp_path):
     tab = tmp_path / "results" / "main" / "tables"
     tab.mkdir(parents=True)
@@ -223,6 +231,11 @@ def test_real_spot_checks(real):
     assert real["global.n"] == str(len(glob))
     assert real["classical.n.word"] == "eight"
     assert (real["spa.etf.h1.of"], real["spa.stocks.h1.of"]) == ("all eight", "seven of the eight")
+    assert (real["spa.etf.h1.holm.of"], real["spa.stocks.h1.holm.of"]) == ("all eight", "seven of the eight")
+    assert (real["spa.etf.h5.holm.of"], real["spa.stocks.h5.holm.of"]) == ("none of the eight", "three of the eight")
+    # the equivalence margin against the gain of the best classical model over EWMA and the gap to the best model
+    # without range-based variances, one day ahead, from the printed loss ratios
+    assert (real["margin.gain.h1"], real["margin.gap.h1"]) == ("4.8--4.9", "1.8--2.1")
     assert real["mse.Linear.cases.of"] == "all six"
     assert (real["raw.etf.decided.of"], real["rawlin.etf.decided.of"]) == ("all four", "all five")
     prec = pd.read_csv(REPL / "results" / "main" / "tables" / "precision.csv")
