@@ -105,8 +105,8 @@ def perm_table_both(exp="main"):
                "Permutation consistency: range of the log-variance forecast of the same portfolio listed in five orders.",
                "tab:perm", L,
                "100 ten-asset portfolios, each listed in five orders. A: median of the range; B: its 99th percentile. A "
-               "range $r$ means that the largest forecast exceeds the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts "
-               "averaged over eight random orderings. ST + pos.: the Set Transformer with positions. Invariant models "
+               "range $r$ means that the largest forecast exceeds the smallest by $e^r-1$. MLP-TTA, GRU-TTA (test-time "
+               "augmentation): forecasts averaged over eight random orderings. ST + pos.: the Set Transformer with positions. Invariant models "
                "(range $<10^{-6}$) are not shown.")
     (OUT / "perm_main.tex").write_text("\n".join(L), encoding="utf-8")
 
@@ -151,13 +151,15 @@ def decision_table(exp="main"):
     L = framed("table*", "\\setlength{\\tabcolsep}{4pt}",
                "Candidate models for a risk system: accuracy, volatility targeting, value-at-risk and cost, in-range "
                "portfolios.", "tab:decision", L,
-               "$h=1$, 5, 22: QLIKE relative to EWMA. Targeting: root mean squared monthly log deviation of realized from "
-               "target volatility (10\\% per year, leverage at most 2, $h=1$). Turnover: units of exposure traded per "
-               "year. Break-even: cost per unit traded (basis points) at which the net Sharpe ratio equals that of EWMA "
-               "(`--': below EWMA before costs). VaR: hit rate of the one-day 1\\% VaR with filtered historical "
-               "simulation (per cent). Time: milliseconds per 1,000 new ten-asset portfolios (networks and Linear on an "
-               "RTX 3060 Ti GPU, the classical models on one CPU core, including the estimation that each new portfolio "
-               "needs). Param.: parameters of one network. All models are invariant to the order of the constituents.")
+               "$h=1$, 5, 22: QLIKE relative to EWMA. Targeting: root mean squared monthly log deviation of "
+               "realized from target volatility (10\\% per year, leverage at most 2, $h=1$). Turnover: units of "
+               "exposure traded per year. Break-even: cost per unit traded (basis points) at which the net "
+               "Sharpe ratio equals that of EWMA (`--': below EWMA before costs). VaR: hit rate of the one-day "
+               "1\\% value-at-risk (VaR) with filtered historical simulation (per cent). Time: milliseconds per "
+               "1,000 new ten-asset portfolios (networks and Linear on an RTX 3060 Ti graphics processing unit "
+               "(GPU), the classical models on one core of the central processing unit (CPU), including the "
+               "estimation that each new portfolio needs). Param.: parameters of one network. All models are "
+               "invariant to the order of the constituents.")
     (OUT / "decision.tex").write_text("\n".join(L), encoding="utf-8")
 
 

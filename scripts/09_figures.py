@@ -75,18 +75,18 @@ def _levels(root):
 
 def fig_conditions():
     """How much accuracy each network loses when an aid of the main design is removed: a dot
-    plot with one row per network, grouped into unconstrained and symmetric networks."""
-    U, S = "unconstrained networks", "symmetric networks"
+    plot with one row per network, grouped into unconstrained, canonicalized and symmetric networks."""
+    U, C, S = "unconstrained networks", "canonicalized network", "symmetric networks"
     panels = [
         ("(a) Fixed pool of 50 training portfolios",
-         [(U, "MLP", "MLP", "MLP-P50"), (U, "MLP, shuffled order", "MLP", "MLP-P50s"),
-          (U, "MLP-sorted", "MLP-sorted", "MLP-sorted-P50"), (U, "GRU", "GRU", "GRU-P50"),
+         [(U, "MLP", "MLP", "MLP-P50"), (U, "MLP, shuffled order", "MLP", "MLP-P50s"), (U, "GRU", "GRU", "GRU-P50"),
           (U, "Set Transformer + pos.", "SetTransformerPos", "SetTransformerPos-P50"),
+          (C, "MLP-sorted", "MLP-sorted", "MLP-sorted-P50"),
           (S, "Deep Sets", "DeepSets", "DeepSets-P50"), (S, "PE-Net", "PENet", "PENet-P50"),
           (S, "Set Transformer", "SetTransformer", "SetTransformer-P50"), (S, "Set-GRU", "SetGRU", "SetGRU-P50"),
           (S, "EQ-Cov", "EQCov", "EQCov-P50")]),
         ("(b) Raw inputs, without the anchor and the portfolio summaries",
-         [(U, "MLP", "MLP", "MLP-RAW"), (U, "MLP-sorted", "MLP-sorted", "MLP-sorted-RAW"), (U, "GRU", "GRU", "GRU-RAW"),
+         [(U, "MLP", "MLP", "MLP-RAW"), (U, "GRU", "GRU", "GRU-RAW"), (C, "MLP-sorted", "MLP-sorted", "MLP-sorted-RAW"),
           (S, "Deep Sets", "DeepSets", "DeepSets-RAW"), (S, "Deep Sets + pairs", "DeepSetsP", "DeepSetsP-RAW"),
           (S, "PE-Net", "PENet", "PENet-RAW"), (S, "Set Transformer", "SetTransformer", "SetTransformer-RAW"),
           (S, "Set-GRU", "SetGRU", "SetGRU-RAW")]),
