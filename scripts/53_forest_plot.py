@@ -57,10 +57,10 @@ if __name__ == "__main__":
             if j == 0:
                 ax.set_ylabel(f"$h={h}$")
     axes[0, 0].set_yticks(ypos, [figs.lab(m) for m in SYM])
-    fig.legend(loc="upper right", ncol=2, handletextpad=0.2, columnspacing=1.0, bbox_to_anchor=(1.0, 1.02))
+    fig.legend(loc="upper center", ncol=2, handletextpad=0.2, columnspacing=1.5, bbox_to_anchor=(0.5, 1.0))
     for ax in axes[-1]:
         ax.set_xlabel("pp", fontsize=9, labelpad=1)
-    fig.tight_layout(h_pad=0.6, w_pad=0.8)
+    fig.tight_layout(h_pad=0.6, w_pad=0.8, rect=(0, 0, 1, 0.965))
     fig.savefig(figs.FIG / "forest.pdf")
     fig.savefig(figs.PREVIEW / "forest.png", dpi=150)
     print("written", figs.FIG / "forest.pdf")
