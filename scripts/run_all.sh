@@ -86,6 +86,13 @@ for u in etf stocks; do
     PVOL_UNIVERSE=$u $PY scripts/51_raw_spa_ewc.py
     PVOL_UNIVERSE=$u $PY scripts/65_information_tests.py
 done
+# equal estimation cutoff: the classical models estimated on the data up to the end of Y-2, against the networks
+for u in etf stocks; do
+    PVOL_UNIVERSE=$u $PY scripts/04_baselines.py --cutoff-lag 2
+    PVOL_UNIVERSE=$u $PY scripts/04c_shrinkage.py --cutoff-lag 2
+    PVOL_UNIVERSE=$u $PY scripts/26_range_benchmarks.py --cutoff-lag 2
+    PVOL_UNIVERSE=$u $PY scripts/66_equal_cutoff.py
+done
 # volatility targeting with costs and a leverage limit, samples of assets, positions with zero weight
 for u in etf stocks; do
     PVOL_UNIVERSE=$u $PY scripts/58_voltarget_costs.py

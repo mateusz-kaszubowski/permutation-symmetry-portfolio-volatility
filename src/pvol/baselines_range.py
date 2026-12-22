@@ -60,13 +60,21 @@ def _fit_heavy(target, driver, init):
     return unpack(res.x)
 
 
-def heavy_forecasts(rp, rk, fit_lo, fit_end, t_idx, horizons):
-    """rp: portfolio returns, rk: range-based portfolio variance of each day; returns {h: forecasts at t_idx}."""
+def heavy_fit(rp, rk, fit_lo, fit_end):
+    """Parameters of the variance and the measure equation, estimated on the days fit_lo..fit_end."""
+    r2 = rp**2
+    seg = slice(fit_lo, fit_end + 1)
+    var_eq = _fit_heavy(r2[seg], rk[seg], np.mean(r2[fit_lo : fit_lo + 22]))  # E[r_t^2] = h_t driven by rk_{t-1}
+    meas_eq = _fit_heavy(rk[seg], rk[seg], np.mean(rk[fit_lo : fit_lo + 22]))
+    return var_eq, meas_eq
+
+
+def heavy_forecasts(rp, rk, fit_lo, fit_end, t_idx, horizons, params=None):
+    """rp: portfolio returns, rk: range-based portfolio variance of each day; returns {h: forecasts at t_idx}.
+    params: the output of heavy_fit, estimated here when not given."""
     r2 = rp**2
     init = np.mean(r2[fit_lo : fit_lo + 22])
-    seg = slice(fit_lo, fit_end + 1)
-    om, a, b = _fit_heavy(r2[seg], rk[seg], init)  # variance equation: E[r_t^2] = h_t driven by rk_{t-1}
-    omr, ar, br = _fit_heavy(rk[seg], rk[seg], np.mean(rk[fit_lo : fit_lo + 22]))  # measure equation
+    (om, a, b), (omr, ar, br) = params if params is not None else heavy_fit(rp, rk, fit_lo, fit_end)
     hpath = _heavy_path(rk[fit_lo:], om, a, b, init)  # h[t] for t >= fit_lo
     mpath = _heavy_path(rk[fit_lo:], omr, ar, br, np.mean(rk[fit_lo : fit_lo + 22]))
     k = np.asarray(t_idx) - fit_lo

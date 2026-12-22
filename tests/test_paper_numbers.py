@@ -217,6 +217,39 @@ def test_information_numbers_wait_for_the_tests(tmp_path):
             gen.group_information(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), gen.Numbers())
 
 
+def test_equal_cutoff_numbers_wait_for_the_tests(tmp_path):
+    """Classical models estimated up to Y-2: XX until the result files exist, then the comparisons at h=1 and h=5
+    decided for a network and the change of the loss of the best classical model in pp (Y-2 minus Y-1)."""
+    roots = {u: tmp_path / f"results_{u}" for u in ("etf", "stocks")}
+    for root in roots.values():
+        (root / "main" / "tables").mkdir(parents=True)
+    keys = ["cutoff.decided.none", "cutoff.best.change.h15", "cutoff.best.change.h22"]
+    N = gen.Numbers()
+    gen.group_cutoff(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), N)
+    assert N == dict.fromkeys(keys, "XX")
+
+    def write(verdict_h22):
+        for i, root in enumerate(roots.values()):
+            t = root / "main" / "tables"
+            pd.DataFrame(dict(hypothesis=["D3", "D3", "D3b", "D3"], h=[1, 5, 1, 22], block="in-range",
+                              model=["DeepSets", "DeepSets", "MLP", "DeepSets"], benchmark="HEAVY",
+                              verdict=["indistinguishable"] * 3 + [verdict_h22])).to_csv(
+                t / "hypotheses_cutoff.csv", index=False)
+            pd.DataFrame(dict(cutoff=["Y-1", "Y-2"] * 3, h=[1, 1, 5, 5, 22, 22], model="HEAVY",
+                              qlike_rel_ewma=[0.9506, 0.9508 + i * 0.0003, 0.8348, 0.8346, 0.66, 0.637 + i * 0.02])).to_csv(
+                t / "cutoff_levels.csv", index=False)
+
+    write("indistinguishable")
+    N = gen.Numbers()
+    gen.group_cutoff(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), N)
+    assert N["cutoff.decided.none"] == "none"
+    assert N["cutoff.best.change.h15"] == "0.05"  # largest absolute change at h=1 and h=5, unrounded ratios
+    assert N["cutoff.best.change.h22"] == "$-2.3$ to $-0.3$"  # negative ends in math mode
+    write("more accurate")  # the text states that no comparison is decided at any horizon
+    with pytest.raises(ValueError):
+        gen.group_cutoff(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), gen.Numbers())
+
+
 def test_kurtosis_of_the_differentials(tmp_path):
     tab = tmp_path / "results" / "main" / "tables"
     tab.mkdir(parents=True)

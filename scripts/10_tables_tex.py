@@ -113,7 +113,6 @@ def perm_table_both(exp="main"):
 
 DECISION_MODELS = ["EWMA", "GJR", "HEAVY", "Linear", "DeepSets", "PENet", "SetTransformer", "EQCov"]
 REFIT = {"GJR", "HEAVY"}  # univariate models estimated anew for every new portfolio
-CPU_TIMED = {"EWMA", "GJR", "HEAVY"}  # classical models timed on the CPU
 
 
 def fmt_ms(ms):
@@ -124,10 +123,17 @@ def fmt_ms(ms):
     return "$<1$" if s == "0" else s
 
 
+def time_cells(cc, m):
+    """Times per 1,000 new ten-asset portfolios: forecast on the GPU (networks and Linear), forecast on one CPU core and
+    estimation on one CPU core ('none' for a model that estimates nothing for a new portfolio)."""
+    est = fmt_ms(cc.est_10_cpu.get(m, np.nan)) if m in REFIT else "none"
+    return [fmt_ms(cc.ms_10.get(m, np.nan)), fmt_ms(cc.ms_10_cpu.get(m, np.nan)), est]
+
+
 def decision_table(exp="main"):
     """Main text: accuracy, volatility targeting, value-at-risk and cost of the candidate models, both universes."""
-    L = ["\\begin{tabular}{lrrrrrrrrrr}\\toprule",
-         "Model & $h=1$ & $h=5$ & $h=22$ & Targeting & Turnover & Break-even & VaR & Time & Param. & New portfolio\\\\"]
+    L = ["\\begin{tabular}{lrrrrrrrrrrr}\\toprule",
+         "Model & $h=1$ & $h=5$ & $h=22$ & Targeting & Turnover & Break-even & VaR & GPU & CPU & Estimation & Param.\\\\"]
     for u, root in UNIVERSES:
         t = root / exp / "tables"
         loss = {h: pd.read_csv(t / f"losses_h{h}.csv").query("block == 'in-range'").set_index("model").qlike_rel_ewma
@@ -135,17 +141,15 @@ def decision_table(exp="main"):
         vt = pd.read_csv(t / "voltarget_costs.csv").query("h == 1 and band == 0 and cost_bp == 10").set_index("model")
         var = pd.read_csv(t / "var_t_fhs.csv").query("kind == 'FHS' and alpha == 0.01").set_index("model")
         cc = pd.read_csv(t / "compute_cost.csv").set_index("model")
-        L += ["\\midrule", f"\\multicolumn{{11}}{{l}}{{\\emph{{{u}}}}}\\\\"]
+        L += ["\\midrule", f"\\multicolumn{{12}}{{l}}{{\\emph{{{u}}}}}\\\\"]
         for m in DECISION_MODELS:
             f = lambda v, k=3: "--" if pd.isna(v) else f"{v:.{k}f}"  # noqa: E731
-            ms = cc.ms_10_cpu.get(m, np.nan) if "ms_10_cpu" in cc.columns and m in CPU_TIMED else cc.ms_10.get(m, np.nan)
             be = vt.break_even_bp.get(m, np.nan) if m != "EWMA" else np.nan
             cells = [f(loss[h].get(m, np.nan)) for h in HORIZONS] + [
                 f(vt.rmse_log_monthly.get(m, np.nan)), f(vt.turnover_per_year.get(m, np.nan), 1),
                 ("$\\infty$" if np.isinf(be) else f(be, 1)) if m != "EWMA" else "",
-                f(100 * var.hit_rate.get(m, np.nan), 2), fmt_ms(ms),
-                f"{int(cc.params[m]):,}" if m in cc.index and "params" in cc.columns and pd.notna(cc.params.get(m)) else "--",
-                "re-estimate" if m in REFIT else "forecast"]
+                f(100 * var.hit_rate.get(m, np.nan), 2)] + time_cells(cc, m) + [
+                f"{int(cc.params[m]):,}" if m in cc.index and "params" in cc.columns and pd.notna(cc.params.get(m)) else "--"]
             L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
     L += ["\\bottomrule\\end{tabular}"]
     L = framed("table*", "\\setlength{\\tabcolsep}{4pt}",
@@ -155,11 +159,11 @@ def decision_table(exp="main"):
                "realized from target volatility (10\\% per year, leverage at most 2, $h=1$). Turnover: units of "
                "exposure traded per year. Break-even: cost per unit traded (basis points) at which the net "
                "Sharpe ratio equals that of EWMA (`--': below EWMA before costs). VaR: hit rate of the one-day "
-               "1\\% value-at-risk (VaR) with filtered historical simulation (per cent). Time: milliseconds per "
-               "1,000 new ten-asset portfolios (networks and Linear on an RTX 3060 Ti graphics processing unit "
-               "(GPU), the classical models on one core of the central processing unit (CPU), including the "
-               "estimation that each new portfolio needs). Param.: parameters of one network. All models are "
-               "invariant to the order of the constituents.")
+               "1\\% value-at-risk (VaR) with filtered historical simulation (per cent). GPU, CPU, Estimation: "
+               "milliseconds per 1,000 new ten-asset portfolios for the forecast on an RTX 3060 Ti graphics "
+               "processing unit (GPU), the forecast on one core of the central processing unit (CPU) and the "
+               "estimation on one CPU core that a univariate classical model needs for each new portfolio. Param.: "
+               "parameters of one network. All models are invariant to the order of the constituents.")
     (OUT / "decision.tex").write_text("\n".join(L), encoding="utf-8")
 
 
