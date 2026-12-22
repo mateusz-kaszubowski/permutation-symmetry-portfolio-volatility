@@ -102,6 +102,14 @@ REFIT = {"GJR", "HEAVY"}  # univariate models estimated anew for every new portf
 CPU_TIMED = {"EWMA", "GJR", "HEAVY"}  # classical models timed on the CPU
 
 
+def fmt_ms(ms):
+    """A time in milliseconds without decimals; '$<1$' for a time that would print as 0, '--' when missing."""
+    if pd.isna(ms):
+        return "--"
+    s = f"{ms:,.0f}"
+    return "$<1$" if s == "0" else s
+
+
 def decision_table(exp="main"):
     """Main text: accuracy, volatility targeting, value-at-risk and cost of the candidate models, both universes."""
     L = ["\\begin{table*}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
@@ -130,7 +138,7 @@ def decision_table(exp="main"):
             cells = [f(loss[h].get(m, np.nan)) for h in HORIZONS] + [
                 f(vt.rmse_log_monthly.get(m, np.nan)), f(vt.turnover_per_year.get(m, np.nan), 1),
                 ("$\\infty$" if np.isinf(be) else f(be, 1)) if m != "EWMA" else "",
-                f(100 * var.hit_rate.get(m, np.nan), 2), "--" if pd.isna(ms) else f"{ms:,.0f}",
+                f(100 * var.hit_rate.get(m, np.nan), 2), fmt_ms(ms),
                 f"{int(cc.params[m]):,}" if m in cc.index and "params" in cc.columns and pd.notna(cc.params.get(m)) else "--",
                 "re-estimate" if m in REFIT else "forecast"]
             L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
