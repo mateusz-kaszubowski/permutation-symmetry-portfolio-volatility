@@ -9,7 +9,7 @@ set -eo pipefail
 cd "$(dirname "$0")/.."
 TABLES="anchor_distance compute_cost conditions_levels determinism differential_kurtosis economic_tests equivalence
 ewc_size global_multiplicity hypotheses hypotheses_checks hypotheses_conditions hypotheses_excl_year hypotheses_linear
-hypotheses_raw hypotheses_routes hypotheses_sample hypotheses_search losses_h1 losses_h5 losses_h22 perm_h1 perm_h5
+hypotheses_information hypotheses_raw hypotheses_routes hypotheses_sample hypotheses_search losses_h1 losses_h5 losses_h22 perm_h1 perm_h5
 perm_h22 precision routes_levels seed_sd spa var_h1 var_t_fhs voltarget_costs voltarget_costs_tests zero_weights"
 TUNING="best_hp.json best_hp_wide.json best_hp_wide_h1.json best_hp_wide_h22.json ewma_validation.csv protocol_study.txt
 tuning_log.jsonl tuning_log_wide.jsonl tuning_log_wide_h1.jsonl tuning_log_wide_h22.jsonl"

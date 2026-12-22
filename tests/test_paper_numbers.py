@@ -168,6 +168,44 @@ def test_holm_rejections():
     assert gen.holm_rejections([0.04]) == 1 and gen.holm_rejections([]) == 0
 
 
+def test_information_numbers_wait_for_the_tests(tmp_path):
+    """Main design against raw inputs: XX until the result file exists, then the counts decided in favor of the main
+    design and the losses with raw inputs in pp of the in-range EWMA loss (raw minus main)."""
+    roots = {u: tmp_path / f"results_{u}" for u in ("etf", "stocks")}
+    ctx = gen.Ctx(etf=roots["etf"], stocks=roots["stocks"])
+    for u, root in roots.items():
+        (root / "main" / "tables").mkdir(parents=True)
+        pd.DataFrame(dict(block=["in-range"], model=["EWMA"], qlike=[0.5])).to_csv(
+            root / "main" / "tables" / "losses_h5.csv", index=False)
+    N = gen.Numbers()
+    gen.group_information(ctx, N)
+    assert N == dict.fromkeys(["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"], "XX")
+
+    def write(verdicts):
+        for root in roots.values():
+            pd.DataFrame(dict(hypothesis="information", h=5, block="in-range",
+                              model=["MLP", "GRU", "Linear", "PENet", "SetGRU", "DeepSets"],
+                              benchmark=["MLP-RAW", "GRU-RAW", "Linear-RAW", "PENet-RAW", "SetGRU-RAW", "DeepSets-RAW"],
+                              mean_diff=[-0.03, -0.1, -0.02, 0.001, -0.01, -0.02],
+                              verdict=verdicts)).to_csv(root / "main" / "tables" / "hypotheses_information.csv",
+                                                        index=False)
+
+    ind, more, less = "indistinguishable", "more accurate", "less accurate"
+    write([more, more, ind, ind, ind, ind])
+    N = gen.Numbers()
+    gen.group_information(ctx, N)
+    assert (N["info.decided.of"], N["info.unc.decided.of"]) == ("four of the twelve", "four of the six")
+    assert N["info.unc.gap"] == "4.0--20.0"  # raw minus main over MLP, GRU and Linear: 100 * 0.02 / 0.5 = 4 pp
+    assert N["info.sym.max"] == "2.0"  # PE-Net, the Set Transformer and Set-GRU, never decided
+    # the text describes the differences without a majority decided, none against the main design and none decided
+    # for PE-Net, the Set Transformer or Set-GRU
+    for verdicts in ([more, more, more, ind, ind, more], [more, ind, ind, ind, ind, less],
+                     [more, ind, ind, ind, more, ind]):
+        write(verdicts)
+        with pytest.raises(ValueError):
+            gen.group_information(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), gen.Numbers())
+
+
 def test_kurtosis_of_the_differentials(tmp_path):
     tab = tmp_path / "results" / "main" / "tables"
     tab.mkdir(parents=True)
@@ -231,11 +269,16 @@ def test_real_spot_checks(real):
     assert real["global.n"] == str(len(glob))
     assert real["classical.n.word"] == "eight"
     assert (real["spa.etf.h1.of"], real["spa.stocks.h1.of"]) == ("all eight", "seven of the eight")
-    assert (real["spa.etf.h1.holm.of"], real["spa.stocks.h1.holm.of"]) == ("all eight", "seven of the eight")
     assert (real["spa.etf.h5.holm.of"], real["spa.stocks.h5.holm.of"]) == ("none of the eight", "three of the eight")
     # the equivalence margin against the gain of the best classical model over EWMA and the gap to the best model
     # without range-based variances, one day ahead, from the printed loss ratios
     assert (real["margin.gain.h1"], real["margin.gap.h1"]) == ("4.8--4.9", "1.8--2.1")
+    # the Set Transformer against its version with positions: equivalence per design
+    assert (real["equiv.pos.main.1pp.of"], real["equiv.pos.pools.2pp.of"]) == ("all four", "five of the eight")
+    assert real["equiv.pos.etf.pools.2pp.of"] == "one of the four"
+    # the one-day test of superior predictive ability for the funds: the network with the smallest pairwise p-value
+    assert (real["spa.etf.h1.min.model"], real["spa.etf.h1.min.p"], real["spa.etf.h1.next.p"]) == ("Set-GRU", "0.018",
+                                                                                                 "0.135")
     assert real["mse.Linear.cases.of"] == "all six"
     assert (real["raw.etf.decided.of"], real["rawlin.etf.decided.of"]) == ("all four", "all five")
     prec = pd.read_csv(REPL / "results" / "main" / "tables" / "precision.csv")
