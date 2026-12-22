@@ -42,3 +42,13 @@ def test_generated_tables_have_short_captions_and_notes(name):
     caption = re.search(r"\\caption\{(.*?)\}\\label", text).group(1)
     assert len(caption.split()) <= tab.CAPTION_MAX_WORDS
     assert "\\item[]\\hspace*{-\\labelsep}Notes. " in text
+
+
+def test_decision_table_times_on_gpu_and_cpu_and_estimation():
+    import pandas as pd
+
+    cc = pd.DataFrame({"model": ["EWMA", "GJR", "DeepSets"], "ms_10": [math.nan, math.nan, 0.3],
+                       "ms_10_cpu": [17.0, 2.4, 41.6], "est_10_cpu": [math.nan, 18126.2, math.nan]}).set_index("model")
+    assert tab.time_cells(cc, "GJR") == ["--", "2", "18,126"]
+    assert tab.time_cells(cc, "EWMA") == ["--", "17", "none"]
+    assert tab.time_cells(cc, "DeepSets") == ["$<1$", "42", "none"]
