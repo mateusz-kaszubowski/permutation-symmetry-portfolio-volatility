@@ -308,6 +308,9 @@ def group_rq1(ctx, N):
         a1 = sel(ctx.t(u, "hypotheses_conditions.csv"), hypothesis="A1")
         N.share(f"raw.{u}.decided", n_more(a1), len(a1))
         N[f"rawpairs.{u}.loss"] = fmt(cond[u]["DeepSetsP-RAW"], 3)
+    if not cond["etf"]["DeepSetsP-RAW"] < ctx.lev("etf", 5, "DeepSetsP"):
+        raise ValueError("the text states that for the funds Deep Sets with the weight-averaged correlations has a lower "
+                         "loss with raw inputs than in the main design")
     N["raw.MLP.share"] = fmt_range([float(ppd(cond[u]["MLP-RAW"], cond[u]["MLP"])) / (100 - 100 * r3(cond[u]["MLP"]))
                                     * 100 for u in UNIV], 0)
     N["raw.PENet.loss.max"] = fmt(max(float(ppd(cond[u]["PENet-RAW"], cond[u]["PENet"])) for u in UNIV), 1)
@@ -369,6 +372,15 @@ def group_robust(ctx, N):
     search = ctx.t("stocks", "hypotheses_search.csv")
     N.count("search.h5.stocks.h1.decided", n_more(sel(search, hypothesis="K3a", h=1)), "none")
     N.count("search.h1.stocks.h1.decided", n_more(sel(search, hypothesis="K14a", h=1)), "word")
+    against = {}
+    for u in UNIV:
+        d = sel(ctx.t(u, "hypotheses_search.csv"), hypothesis=["K3b", "K14b"], h=1)
+        against[u] = {hy: sorted(m.rsplit("-", 1)[0] for m in g[g.verdict == "less accurate"].model)
+                      for hy, g in d.groupby("hypothesis")}
+    if any(against["etf"].values()) or not all(against["stocks"].values()):
+        raise ValueError("the text states that only in the stock universe Linear is more accurate than a network in the "
+                         "broader searches")
+    N["search.lin.stocks.h1.against"] = model_list(same(tuple(v) for v in against["stocks"].values()))
     N.count("topdecile.h1.decided", n_more(sel(ctx.t("stocks", "hypotheses_sample.csv"), hypothesis="K17-H1", h=1)),
             "word")
     # the broader search: validation loss of the settings selected for the horizon against those selected at h=5
@@ -414,10 +426,10 @@ def group_linear(ctx, N):
     N.count("feat.n", sum(len(sel(ctx.t(u, "hypotheses_checks.csv"), hypothesis="K6")) for u in UNIV), "word")
 
 
-def kurtosis_h22(ctx):
-    """Median over the pairs of the excess kurtosis of the daily loss differentials one month ahead, to two significant
-    digits (XX until the differentials are evaluated)."""
-    f = ctx.root("etf") / "main" / "tables" / "differential_kurtosis.csv"
+def kurtosis_h22(ctx, u):
+    """Median over the pairs of universe u of the excess kurtosis of the daily loss differentials one month ahead, to two
+    significant digits (XX until the differentials are evaluated)."""
+    f = ctx.root(u) / "main" / "tables" / "differential_kurtosis.csv"
     if not f.exists():
         return "XX"
     d = pd.read_csv(f)
@@ -462,7 +474,8 @@ def group_tests(ctx, N):
     N["size.boot.h5.ewc"] = fmt(100 * boot.size_main[5], 0)
     N["size.boot.h5.nw"] = fmt(100 * boot.size_nw[5], 0)
     N["size.boot.h22"] = fmt(100 * boot.size_main[22], 0)
-    N["size.kurtosis.h22"] = kurtosis_h22(ctx)
+    for u in UNIV:
+        N[f"size.kurtosis.{u}.h22"] = kurtosis_h22(ctx, u)
     T = s.groupby("h")["T"].first()
     N["targets.h22"] = thousands(T[22])
     N["targets.h22.months"] = fmt(T[22] / 22, 0)

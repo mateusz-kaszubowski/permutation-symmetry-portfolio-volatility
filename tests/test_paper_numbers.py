@@ -163,12 +163,17 @@ def test_chosen_configurations_only_of_the_tuned_models():
 def test_kurtosis_of_the_differentials(tmp_path):
     tab = tmp_path / "results" / "main" / "tables"
     tab.mkdir(parents=True)
-    ctx = gen.Ctx(etf=tmp_path / "results")
-    assert gen.kurtosis_h22(ctx) == "XX"  # placeholder until the differentials are evaluated
+    ctx = gen.Ctx(etf=tmp_path / "results", stocks=tmp_path / "results_stocks")
+    assert gen.kurtosis_h22(ctx, "etf") == "XX"  # placeholder until the differentials are evaluated
     pd.DataFrame(dict(h=[5, 22, 22, 22, 22, 22], model=["PENet", "DeepSets", "PENet", "SetTransformer", "SetGRU",
                                                         "EQCov"], kurtosis=[9.0, 150.0, 210.0, 198.0, 260.0, 120.0])
                  ).to_csv(tab / "differential_kurtosis.csv", index=False)
-    assert gen.kurtosis_h22(ctx) == "200"  # median 198, two significant digits
+    assert gen.kurtosis_h22(ctx, "etf") == "200"  # median 198, two significant digits
+    stab = tmp_path / "results_stocks" / "main" / "tables"
+    stab.mkdir(parents=True)
+    pd.DataFrame(dict(h=[22, 22, 22], model=["DeepSets", "PENet", "EQCov"], kurtosis=[87.0, 141.0, 157.0])
+                 ).to_csv(stab / "differential_kurtosis.csv", index=False)
+    assert gen.kurtosis_h22(ctx, "stocks") == "140"  # each universe from its own differentials
     assert gen.fmt_sig(163.4, 2) == "160" and gen.fmt_sig(1234.0, 2) == "1,200" and gen.fmt_sig(9.87, 2) == "9.9"
 
 
@@ -227,6 +232,8 @@ def test_real_spot_checks(real):
     assert (real["origins.last.h1"], real["origins.last.h5"], real["origins.last.h22"]) == ("178", "174", "157")
     assert real["longshort.stocks.models"] == "PE-Net and the Set Transformer"
     assert real["global.bh.cp.stocks.h1.word"] == "three"
+    assert real["search.lin.stocks.h1.against"] == "MLP"  # the network behind Linear in both broader searches
+    assert real["size.kurtosis.etf.h22"] == "160" and real["size.kurtosis.stocks.h22"] == "140"
 
 
 @pytest.mark.skipif(not (PAPER / "sections").is_dir(), reason="the manuscript is not in this checkout")
