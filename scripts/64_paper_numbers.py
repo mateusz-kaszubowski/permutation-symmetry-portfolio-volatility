@@ -208,6 +208,16 @@ def best_classical(ctx, u, h):
     return min(CLASSICAL, key=lambda m: ctx.rel(u, h, m))
 
 
+def holm_rejections(p, alpha=0.05):
+    """Number of hypotheses rejected at level alpha by the Holm step-down procedure over the p-values p."""
+    n = 0
+    for rank, x in enumerate(sorted(p)):
+        if x * (len(p) - rank) >= alpha:
+            break
+        n += 1
+    return n
+
+
 def n_more(d):
     return int((d.verdict == MORE).sum())
 
@@ -254,6 +264,12 @@ def group_overall(ctx, N):
         N[f"overall.{u}.h1.sym"] = fmt_range([ctx.rel(u, 1, m) for m in SYM], 3)
         best = min(ctx.rel(u, 22, m) for m in CLASSICAL)
         N[f"overall.{u}.h22.gap"] = fmt_range([100 * (ctx.rel(u, 22, m) - best) for m in SYM], 1)
+    best1 = {u: ctx.rel(u, 1, best_classical(ctx, u, 1)) for u in UNIV}
+    N["margin.gain.h1"] = fmt_range([float(ppd(1.0, best1[u])) for u in UNIV], 1)
+    N["margin.gap.h1"] = fmt_range([float(ppd(min(ctx.rel(u, 1, m) for m in norange), best1[u])) for u in UNIV], 1)
+    gain = [float(ppd(1.0, best1[u])) for u in UNIV]
+    if min(gain) <= 4:
+        raise ValueError("the text states that the 2 pp margin is less than half of the gain of the best classical model")
     N["overall.stocks.h5.sym"] = fmt_range([ctx.rel("stocks", 5, m) for m in SYM], 3)
     fam = {f: [sel(ctx.t(u, "hypotheses.csv"), hypothesis=f, block="in-range") for u in UNIV] for f in ("H1", "H2")}
     best_tests = pd.concat(fam["H2"])
@@ -496,6 +512,10 @@ def group_tests(ctx, N):
     for u in UNIV:
         for h in (1, 5):
             N.share(f"spa.{u}.h{h}", int(beaten[u, h].sum()), len(beaten[u, h]))
+            p = sel(fwd[u], h=h).p_consistent
+            N.share(f"spa.{u}.h{h}.holm", holm_rejections(p), len(p))
+            if h == 1 and holm_rejections(p) != int(beaten[u, h].sum()):
+                raise ValueError("the text states that the Holm correction leaves the counts one day ahead unchanged")
     if beaten["etf", 1].sum() != len(beaten["etf", 1]):
         raise ValueError("the text states that every classical model is beaten one day ahead for the funds")
     kept = sel(fwd["stocks"], h=1)[~beaten["stocks", 1]]
