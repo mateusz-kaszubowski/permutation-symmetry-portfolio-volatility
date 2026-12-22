@@ -3,12 +3,21 @@
 Each cell counts the pairs (or comparisons) of the family whose verdict is 'more accurate', out of the pairs tested;
 a trailing '-k' marks k comparisons with the opposite significant verdict ('less accurate').
 """
+import importlib.util
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("tables_tex", Path(__file__).with_name("10_tables_tex.py"))
+tables_tex = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tables_tex)
+VERDICT_NOTES = ("Verdict: comparisons decided in favor of the symmetric network out of those tested; ($-k$): $k$ "
+                 "against it; `--': not run. Effect: range of the mean QLIKE differential in pp, negative favors the "
+                 "symmetric network. $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm within the "
+                 "families of Section~\\ref{sec:comparisons}).")
 
 
 OUT = Path(__file__).resolve().parents[1] / "paper" / "tables"
@@ -125,14 +134,8 @@ def cell(root, fname, flt):
     return count, eff, pv
 
 
-def write(rows, name, label, caption):
-    L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
-         "\\caption{" + caption + " Verdict: comparisons decided in favor of the symmetric network out of those tested; "
-         "($-k$): $k$ against it; `--': not run. Effect: range of the mean QLIKE differential in pp, "
-         "negative favors the symmetric network. $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm within "
-         "the families of Section~\\ref{sec:comparisons})."
-         + "}\\label{" + label + "}",
-         "\\begin{tabular}{lcrrcrr}\\toprule",
+def write(rows, name, label, caption, notes):
+    L = ["\\begin{tabular}{lcrrcrr}\\toprule",
          " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
          "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}",
          "Comparison & " + " & ".join("verdict & effect (pp) & $p_{\\text{Holm}}$" for _ in UNIVERSES)
@@ -146,22 +149,24 @@ def write(rows, name, label, caption):
             roots = [None, Path(str(BASE) + alt[0])]
         cells = [cell(r, fname, flt) if r else ("--", "", "") for r in roots]
         L.append(f"{lbl} & " + " & ".join(f"{c} & {e} & {p}" for c, e, p in cells) + "\\\\")
-    L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
+    L += ["\\bottomrule\\end{tabular}"]
+    L = tables_tex.framed("table", "\\setlength{\\tabcolsep}{4pt}", caption, label, L, notes + " " + VERDICT_NOTES)
     (OUT / f"{name}.tex").write_text("\n".join(L), encoding="utf-8")
-    print("\n".join(L[4:-2]))
+    print("\n".join(L[7:-6]))
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    write(ROWS, "scoreboard", "tab:scoreboard",
-          "Verdicts of the comparisons, $h=5$ unless stated otherwise. Counterpart: the MLP or, for Set-GRU, the GRU; "
-          "reshuffled counterpart: trained on the pool in a new random order in every draw.")
+    write(ROWS, "scoreboard", "tab:scoreboard", "Verdicts of the comparisons, $h=5$ unless stated otherwise.",
+          "Counterpart: the MLP or, for Set-GRU, the GRU. Reshuffled counterpart: trained on the pool in a new random "
+          "order in every draw.")
     write(ROBUST_ROWS, "robust_main", "tab:robust",
-          "Robustness of the comparisons with the counterpart and with Linear one day ahead and the role of the "
-          "features. 54 stocks: a subsample of the size of the ETF universe; broader search: 21 configurations per "
-          "model, three validation years, per universe, against Linear with all seven networks (the five symmetric ones, "
-          "the MLP and the GRU), so that ($-k$) can count an unconstrained network; ten seeds: the main runs with five more seeds; Newey--West: the "
-          "test with that long-run variance and the HLN correction; without USO and UNG (funds) or the twelve stocks "
-          "with the highest total return (stocks): in-range portfolios that hold none of them; matched size: Deep Sets "
-          "against an MLP of its size and a Deep Set of the size of the MLP. Feature groups: Linear without the group against Linear; "
-          "($-k$): removing the group makes Linear less accurate in $k$ comparisons.")
+          "Robustness of the one-day comparisons with the counterpart and with Linear, and the role of the features.",
+          "54 stocks: a subsample of the size of the ETF universe. Broader search: 21 configurations per model, three "
+          "validation years, per universe, against Linear with all seven networks (the five symmetric ones, the MLP "
+          "and the GRU), so that ($-k$) can count an unconstrained network. Ten seeds: the main runs with five more "
+          "seeds. Newey--West: the test with that long-run variance and the HLN correction. Without USO and UNG "
+          "(funds) or the twelve stocks with the highest total return (stocks): in-range portfolios that hold none of "
+          "them. Matched size: Deep Sets against an MLP of its size and a Deep Set of the size of the MLP. Feature "
+          "groups: Linear without the group against Linear; ($-k$): removing the group makes Linear less accurate in "
+          "$k$ comparisons.")
