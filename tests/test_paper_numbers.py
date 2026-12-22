@@ -169,8 +169,8 @@ def test_holm_rejections():
 
 
 def test_information_numbers_wait_for_the_tests(tmp_path):
-    """Main design against raw inputs: XX until the result file exists, then counts and the range of the advantage of
-    the main design in pp of the in-range EWMA loss."""
+    """Main design against raw inputs: XX until the result file exists, then the counts decided in favor of the main
+    design and the losses with raw inputs in pp of the in-range EWMA loss (raw minus main)."""
     roots = {u: tmp_path / f"results_{u}" for u in ("etf", "stocks")}
     ctx = gen.Ctx(etf=roots["etf"], stocks=roots["stocks"])
     for u, root in roots.items():
@@ -179,22 +179,28 @@ def test_information_numbers_wait_for_the_tests(tmp_path):
             root / "main" / "tables" / "losses_h5.csv", index=False)
     N = gen.Numbers()
     gen.group_information(ctx, N)
-    assert set(N.values()) == {"XX"} and "info.decided.of" in N and "info.gap" in N
+    assert N == dict.fromkeys(["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"], "XX")
+
     def write(verdicts):
         for root in roots.values():
-            pd.DataFrame(dict(hypothesis="information", h=5, block="in-range", model=["MLP", "PENet", "Linear"],
-                              benchmark=["MLP-RAW", "PENet-RAW", "Linear-RAW"], mean_diff=[-0.05, -0.01, 0.002],
+            pd.DataFrame(dict(hypothesis="information", h=5, block="in-range",
+                              model=["MLP", "GRU", "Linear", "PENet", "SetGRU", "DeepSets"],
+                              benchmark=["MLP-RAW", "GRU-RAW", "Linear-RAW", "PENet-RAW", "SetGRU-RAW", "DeepSets-RAW"],
+                              mean_diff=[-0.03, -0.1, -0.02, 0.001, -0.01, -0.02],
                               verdict=verdicts)).to_csv(root / "main" / "tables" / "hypotheses_information.csv",
                                                         index=False)
 
-    write(["more accurate", "more accurate", "indistinguishable"])
+    ind, more, less = "indistinguishable", "more accurate", "less accurate"
+    write([more, more, ind, ind, ind, ind])
     N = gen.Numbers()
     gen.group_information(ctx, N)
-    assert N["info.decided.of"] == "four of the six"
-    assert N["info.gap"] == "-0.4--10.0"  # raw minus main: 100 * 0.05 / 0.5 = 10 pp at most
-    # the text cites the count as most comparisons in favor of the main design, none against it
-    for verdicts in (["more accurate", "indistinguishable", "indistinguishable"],
-                     ["more accurate", "more accurate", "less accurate"]):
+    assert (N["info.decided.of"], N["info.unc.decided.of"]) == ("four of the twelve", "four of the six")
+    assert N["info.unc.gap"] == "4.0--20.0"  # raw minus main over MLP, GRU and Linear: 100 * 0.02 / 0.5 = 4 pp
+    assert N["info.sym.max"] == "2.0"  # PE-Net, the Set Transformer and Set-GRU, never decided
+    # the text describes the differences without a majority decided, none against the main design and none decided
+    # for PE-Net, the Set Transformer or Set-GRU
+    for verdicts in ([more, more, more, ind, ind, more], [more, ind, ind, ind, ind, less],
+                     [more, ind, ind, ind, more, ind]):
         write(verdicts)
         with pytest.raises(ValueError):
             gen.group_information(gen.Ctx(etf=roots["etf"], stocks=roots["stocks"]), gen.Numbers())

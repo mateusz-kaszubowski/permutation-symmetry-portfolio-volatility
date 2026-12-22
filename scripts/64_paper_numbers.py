@@ -377,24 +377,30 @@ def group_rq2(ctx, N):
 
 def group_information(ctx, N):
     """Every model of the main design against its raw-input version (h=5): comparisons decided in favor of the main
-    design and the range of its advantage (raw minus main) in pp of the in-range EWMA loss; XX until the tests exist."""
-    keys = ["info.decided.of", "info.gap"]
+    design, overall and for the unconstrained networks and Linear, and the losses with raw inputs (raw minus main) in pp
+    of the in-range EWMA loss, for those models and for PE-Net, the Set Transformer and Set-GRU; XX until the tests
+    exist."""
+    keys = ["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"]
     if not all((ctx.root(u) / "main" / "tables" / "hypotheses_information.csv").exists() for u in UNIV):
         print("hypotheses_information.csv missing: run scripts/65_information_tests.py", file=sys.stderr)
         for k in keys:
             N[k] = "XX"
         return
-    d = {u: sel(ctx.t(u, "hypotheses_information.csv"), hypothesis="information") for u in UNIV}
-    gap = {}
+    unconstrained, symmetric = ("MLP", "MLP-idsort", "GRU", "Linear"), ("PENet", "SetTransformer", "SetGRU")
+    rows = []
     for u in UNIV:
         ewma = sel(ctx.t(u, "losses_h5.csv"), block="in-range", model="EWMA").qlike.item()
-        gap[u] = list(-100 * d[u].mean_diff / ewma)
-    n, total = sum(n_more(d[u]) for u in UNIV), sum(len(d[u]) for u in UNIV)
-    if not 2 * n > total or any((d[u].verdict == "less accurate").any() for u in UNIV):
-        raise ValueError("the text cites the comparisons decided in favor of the main design as most of them, with none "
-                         "against it; otherwise describe the differences as descriptive evidence")
-    N.share("info.decided", n, total)
-    N["info.gap"] = fmt_range(gap["etf"] + gap["stocks"], 1)
+        d = sel(ctx.t(u, "hypotheses_information.csv"), hypothesis="information")
+        rows.append(d.assign(loss_pp=-100 * d.mean_diff / ewma))
+    d = pd.concat(rows)
+    unc, sym = d[d.model.isin(unconstrained)], d[d.model.isin(symmetric)]
+    if 2 * n_more(d) > len(d) or (d.verdict == "less accurate").any() or n_more(sym):
+        raise ValueError("the text describes the losses with raw inputs as decided in a minority of the comparisons, "
+                         "none in favor of raw inputs and none for PE-Net, the Set Transformer or Set-GRU")
+    N.share("info.decided", n_more(d), len(d))
+    N.share("info.unc.decided", n_more(unc), len(unc))
+    N["info.unc.gap"] = fmt_range(list(unc.loss_pp), 1)
+    N["info.sym.max"] = fmt(sym.loss_pp.max(), 1)
 
 
 def group_robust(ctx, N):

@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/mateusz-kaszubowski/permutation-symmetry-portfolio-volatility/actions/workflows/tests.yml/badge.svg)](https://github.com/mateusz-kaszubowski/permutation-symmetry-portfolio-volatility/actions/workflows/tests.yml)
 
-Code for the paper. It downloads the data, builds the panels, estimates every model and writes every table and figure
+Code for the paper "Permutation Symmetry in Portfolio Volatility Forecasting: Information and Architecture as Substitutes". It downloads the data, builds the panels, estimates every model and writes every table and figure
 of the paper and every number quoted in its text. All data are public daily prices from Yahoo Finance.
 
 ## Requirements
