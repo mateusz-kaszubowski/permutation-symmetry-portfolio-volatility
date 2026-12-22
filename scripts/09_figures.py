@@ -142,16 +142,7 @@ def fig_conditions():
         ax.grid(axis="y", visible=False)
         ax.spines["left"].set_visible(False)
         ax.set_title(title, loc="left", fontsize=10, color=INK, pad=4)
-    axes[1].set_xlabel("change in QLIKE when the aid is removed (percentage points of the EWMA loss)")
-    axes[1].annotate("", xy=(xlim[0] + 0.15, -0.16), xytext=(-0.25, -0.16), xycoords=("data", "axes fraction"),
-                     arrowprops=dict(arrowstyle="-|>", color=INK2, lw=0.7, shrinkA=0, shrinkB=0))
-    axes[1].text(-0.35, -0.21, "more accurate", transform=axes[1].get_xaxis_transform(), ha="right", va="top",
-                 fontsize=8.5, color=INK2)
-    axes[1].annotate("", xy=(xlim[1] - 0.15, -0.16), xytext=(0.25, -0.16), xycoords=("data", "axes fraction"),
-                     arrowprops=dict(arrowstyle="-|>", color=INK2, lw=0.7, shrinkA=0, shrinkB=0))
-    axes[1].text(0.35, -0.21, "less accurate", transform=axes[1].get_xaxis_transform(), ha="left", va="top",
-                 fontsize=8.5, color=INK2)
-    axes[1].xaxis.labelpad = 22
+    axes[1].set_xlabel("pp", fontsize=9, labelpad=1)
     handles = [plt.Line2D([], [], marker=marker[u], ms=7, color=UCOL[u], mec="white", mew=1.0, ls="none")
                for u, _ in UNIVERSES]
     fig.legend(handles, ["ETF universe", "Stock universe"], loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.0),
