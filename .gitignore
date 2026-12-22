@@ -10,6 +10,5 @@ __pycache__/
 *.pyc
 /paper/
 /docs/
-/.claude/
 /replication.tmp.*/
 /.coverage
