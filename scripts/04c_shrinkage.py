@@ -1,5 +1,5 @@
-"""Shrinkage benchmarks: Ledoit-Wolf (2004), EWMA volatilities + nonlinear-shrinkage correlation (Ledoit-Wolf 2020),
-and DCC-NL (Engle, Ledoit and Wolf, 2019). Forecasts saved next to the other classical benchmarks."""
+"""DCC-NL (Engle, Ledoit and Wolf, 2019): DCC with the correlation target from nonlinear shrinkage (Ledoit and Wolf,
+2020). Forecasts saved next to the other classical benchmarks."""
 import json
 import sys
 import time
@@ -17,26 +17,19 @@ from pvol.portfolios import load  # noqa: E402
 if __name__ == "__main__":
     p = load_panel()
     R = p["R"].astype(np.float64)
-    S = p["S_ewma"]
     dates = p["dates"]
-    exps = sys.argv[1:] or ["main", "heldout"]
-    ports = {e: load(RESULTS / e / "portfolios.json") for e in exps}
-    preds = {(e, h, k): [] for e in exps for h in HORIZONS for k in ("LW", "EWMANLS", "DCCNL")}
+    ports = load(RESULTS / "main" / "portfolios.json")
+    preds = {h: [] for h in HORIZONS}
     for y in TEST_YEARS:
         t0 = time.time()
         fit_end = year_bounds(dates, y - 1)[1]
         dcc = bl.DCC().fit(R, fit_end, n_jobs=6, target="nls")
         for h in HORIZONS:
             t_idx = origins_in_year(dates, y, h)
-            lw = bl.rolling_shrinkage_covs(R, t_idx, kind="lw")
-            nls = bl.rolling_shrinkage_covs(R, t_idx, kind="ewma-nls", S_ewma=S)
-            for e in exps:
-                preds[(e, h, "LW")].append(bl.quad_forms(lw, ports[e]))
-                preds[(e, h, "EWMANLS")].append(bl.quad_forms(nls, ports[e]))
-                preds[(e, h, "DCCNL")].append(bl.dcc_portfolio_forecasts(dcc, ports[e], t_idx, h))
-                d = RESULTS / e / f"h{h}" / "info"
-                (d / f"DCCNL__y{y}.json").write_text(json.dumps(dict(a=dcc.a, b=dcc.b)))
+            preds[h].append(bl.dcc_portfolio_forecasts(dcc, ports, t_idx, h))
+            (RESULTS / "main" / f"h{h}" / "info" / f"DCCNL__y{y}.json").write_text(json.dumps(dict(a=dcc.a, b=dcc.b)))
         print(f"year {y}: DCC-NL a={dcc.a:.4f} b={dcc.b:.4f}  {time.time() - t0:.0f}s", flush=True)
-    for (e, h, k), v in preds.items():
-        np.save(RESULTS / e / f"h{h}" / "preds" / f"{k}.npy", np.log(np.maximum(np.concatenate(v), 1e-12)).astype(np.float32))
+    for h, v in preds.items():
+        np.save(RESULTS / "main" / f"h{h}" / "preds" / "DCCNL.npy",
+                np.log(np.maximum(np.concatenate(v), 1e-12)).astype(np.float32))
     print("done")

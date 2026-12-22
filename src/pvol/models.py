@@ -5,12 +5,10 @@ portfolio variance over the horizon. Except for EQCov, the forecast is a residua
 EWMA portfolio variance ("base"), so every network starts from the RiskMetrics forecast.
 
 Symmetry classes (w.r.t. a joint permutation of the assets in a portfolio):
-  PortMLP   invariant by construction (sees only portfolio-level aggregates, no constituents)
   MLPConcat not invariant: constituents are concatenated into fixed slots (random order)
   MLPSorted invariant by canonicalisation: slots ordered by descending weight (ties in the weights are broken by
             the input order, so not exactly invariant for equal weights)
-  MLP-idsort invariant by canonicalisation: slots ordered by asset index, unrelated to the weights (K4)
-  MLP-tsort invariant by canonicalisation: descending weight, ties broken by asset index (exact also for equal weights; K5)
+  MLP-idsort invariant by canonicalisation: slots ordered by asset index, unrelated to the weights
   GRUConcat not invariant: recurrent model over the concatenated slot features
   DeepSets  invariant: rho(pool_i phi(x_i))  (Zaheer et al., 2017)
   PENet     equivariant layers with correlation-gated pairwise messages + invariant pooling
@@ -18,7 +16,6 @@ Symmetry classes (w.r.t. a joint permutation of the assets in a portfolio):
   SetTransformerPos  the Set Transformer with a learned slot embedding: same architecture, not invariant
   SetGRU    shared per-asset GRU encoder + equivariant layers + invariant pooling (symmetric counterpart of GRU)
   EQCov     equivariant covariance model: Sigma_hat = D R_hat D, forecast = w' Sigma_hat w
-  VolCorr   per-asset volatility network with the EWMA correlation, forecast = w' D R_ewma D w (K15)
 """
 import math
 
@@ -63,30 +60,14 @@ def node_inputs(inp):
 F_NODE = F_ASSET + F_PORT + F_G
 
 
-# aggregate / non-invariant baselines
-class PortMLP(nn.Module):
-    def __init__(self, hidden=(64, 64), dropout=0.0):
-        super().__init__()
-        self.net = mlp(F_G, hidden, 1, dropout)
-        zero_last(self.net)
-
-    def forward(self, inp):
-        return inp["base"] + self.net(inp["g"]).squeeze(-1)
-
-
-def pad_slots(inp, n_slots, sort_by_weight=False, sort_by_id=False, tie_by_id=False):
+def pad_slots(inp, n_slots, sort_by_weight=False, sort_by_id=False):
     x = torch.cat([inp["x_asset"], inp["x_port"]], -1)
     p = inp["pair"]
     B, N, Fx = x.shape
     if N > n_slots:
         raise ValueError(f"portfolio has {N} assets but the model has only {n_slots} slots")
     if sort_by_weight or sort_by_id:
-        if sort_by_weight and tie_by_id:  # stable sort by weight of the constituents listed by asset index
-            o1 = inp["ids"].argsort(1)
-            o2 = torch.sort(torch.gather(inp["w"], 1, o1), dim=1, descending=True, stable=True).indices
-            order = torch.gather(o1, 1, o2)
-        else:
-            order = inp["w"].argsort(1, descending=True) if sort_by_weight else inp["ids"].argsort(1)
+        order = inp["w"].argsort(1, descending=True) if sort_by_weight else inp["ids"].argsort(1)
         x = torch.gather(x, 1, order[:, :, None].expand(B, N, Fx))
         p = p[torch.arange(B, device=p.device)[:, None, None], order[:, :, None], order[:, None, :]]
     xp = x.new_zeros(B, n_slots, Fx + 1)
@@ -99,15 +80,15 @@ def pad_slots(inp, n_slots, sort_by_weight=False, sort_by_id=False, tie_by_id=Fa
 
 
 class MLPConcat(nn.Module):
-    def __init__(self, n_slots=20, hidden=(512, 256), dropout=0.1, sort_by_weight=False, sort_by_id=False, tie_by_id=False):
+    def __init__(self, n_slots=20, hidden=(512, 256), dropout=0.1, sort_by_weight=False, sort_by_id=False):
         super().__init__()
-        self.n_slots, self.sort, self.sort_id, self.tie_id = n_slots, sort_by_weight, sort_by_id, tie_by_id
+        self.n_slots, self.sort, self.sort_id = n_slots, sort_by_weight, sort_by_id
         d_in = n_slots * (F_ASSET + F_PORT + 1) + n_slots * (n_slots - 1) // 2 * F_PAIR + F_G
         self.net = mlp(d_in, hidden, 1, dropout)
         zero_last(self.net)
 
     def forward(self, inp):
-        xp, pu = pad_slots(inp, self.n_slots, self.sort, self.sort_id, self.tie_id)
+        xp, pu = pad_slots(inp, self.n_slots, self.sort, self.sort_id)
         z = torch.cat([xp.flatten(1), pu.flatten(1), inp["g"]], -1)
         return inp["base"] + self.net(z).squeeze(-1)
 
@@ -158,7 +139,7 @@ class DeepSets(nn.Module):
 
 class DeepSetsP(DeepSets):
     """Deep Sets whose element features also include the weight-averaged correlation of each constituent with the others,
-    c_k = sum_l w_l p_kl, for the three correlation measures (experiment A1-pairs). The summary is permutation equivariant and
+    c_k = sum_l w_l p_kl, for the three correlation measures. The summary is permutation equivariant and
     parameter-free, so the model stays a Deep Set; it gives the element map first-order pairwise information even when
     the engineered portfolio summaries are removed (raw inputs)."""
 
@@ -348,36 +329,15 @@ class EQCov(nn.Module):
         return (torch.log(var), Sigma) if return_sigma else torch.log(var)
 
 
-class VolCorr(nn.Module):
-    """Per-asset volatility network with the EWMA correlation (K15).
-
-    A shared MLP maps the features of each asset (no weights, no other constituents) to a log-vol adjustment delta_i;
-    Sigma_hat = D R_ewma D, D = diag(sigma_ewma * exp(delta)); forecast = w' Sigma_hat w. Trained on single assets
-    (VolCorr-asset) it is a univariate volatility model combined with the EWMA correlation; trained on portfolios
-    (VolCorr) it learns the same adjustments from the portfolio loss. The untrained model reproduces the EWMA forecast.
-    """
-
-    def __init__(self, hidden=(64, 64), dropout=0.0):
-        super().__init__()
-        self.net = mlp(F_ASSET, hidden, 1, dropout)
-        zero_last(self.net)
-
-    def forward(self, inp):
-        sig = inp["sig"] * torch.exp(self.net(inp["x_asset"]).squeeze(-1))
-        Sigma = sig[:, :, None] * inp["corr_ewma"] * sig[:, None, :]
-        w = inp["w"]
-        return torch.log(torch.einsum("bi,bij,bj->b", w, Sigma, w).clamp_min(1e-12))
-
-
 class LinearSet(nn.Module):
-    """Linear benchmark on the information of the networks (C1): the residual on the log EWMA forecast is
+    """Linear benchmark on the information of the networks: the residual on the log EWMA forecast is
     linear in the portfolio-level features and in the mean, weight-weighted and risk-contribution-weighted averages of the
     element features (including the weight-averaged correlations c_k = sum_l w_l p_kl). Permutation invariant; separates
     the contribution of the information from that of the non-linearity.
 
-    drop removes feature groups (K6): "asset" the asset features x_asset, "euler" the Euler contributions
+    drop removes feature groups: "asset" the asset features x_asset, "euler" the Euler contributions
     and the risk-contribution-weighted average, "pairs" the correlation features (c_k and corr(asset, portfolio)),
-    "port" the portfolio-level backcast variances g; port_only keeps only g (a linear PortMLP)."""
+    "port" the portfolio-level backcast variances g; port_only keeps only g."""
 
     def __init__(self, drop=(), port_only=False, **kw):
         super().__init__()
@@ -409,12 +369,10 @@ class LinearSet(nn.Module):
 
 
 MODELS = {
-    "PortMLP": PortMLP,
     "Linear": LinearSet,
     "MLP": MLPConcat,
     "MLP-sorted": lambda **kw: MLPConcat(sort_by_weight=True, **kw),
     "MLP-idsort": lambda **kw: MLPConcat(sort_by_id=True, **kw),
-    "MLP-tsort": lambda **kw: MLPConcat(sort_by_weight=True, tie_by_id=True, **kw),
     "Linear-noasset": lambda **kw: LinearSet(drop=("asset",)),
     "Linear-noeuler": lambda **kw: LinearSet(drop=("euler",)),
     "Linear-nopairs": lambda **kw: LinearSet(drop=("pairs",)),
@@ -428,7 +386,6 @@ MODELS = {
     "SetTransformerPos": SetTransformerPos,
     "SetGRU": SetGRU,
     "EQCov": EQCov,
-    "VolCorr": VolCorr,
 }
-SLOT_MODELS = {"MLP", "MLP-sorted", "MLP-idsort", "MLP-tsort", "GRU", "SetTransformerPos"}  # cannot score portfolios larger than n_slots
+SLOT_MODELS = {"MLP", "MLP-sorted", "MLP-idsort", "GRU", "SetTransformerPos"}  # cannot score portfolios larger than n_slots
 SEQ_MODELS = {"GRU", "SetGRU"}  # need the last 22 days of asset features (x_seq)

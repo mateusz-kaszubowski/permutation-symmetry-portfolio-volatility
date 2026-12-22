@@ -1,10 +1,14 @@
-"""Economic counterparts of H2 (and H1): minimum-variance allocation and volatility targeting.
+"""Economic comparisons: minimum-variance allocation and volatility targeting.
 
-(b) Minimum variance: for every rebalancing origin, average realised variance over the 100 subsets; DM test (h=5) of the
-    difference between two models. Lower realised variance = better risk model.
-(a) Volatility targeting: monthly squared log deviation of realised volatility from the target, averaged over the
-    in-range portfolios; DM test (lag 1) on monthly differences. Lower = better.
-Families and Holm correction as in scripts/15_hypotheses.py.
+Minimum variance (symmetric network vs counterpart): for every rebalancing origin, average realised variance over the
+    100 subsets of scripts/13_minvar.py; Diebold-Mariano test (h = 5) of the difference between two models. Lower
+    realised variance = better risk model.
+Volatility targeting (symmetric network vs counterpart and vs the best classical model): every in-range portfolio is
+    held with exposure min(sigma* / sigma_hat, 2), sigma* = 10% per year, reset at every h-th origin with the h-day
+    forecast and held for h days (pvol.evaluate.vol_targeting, the rule of scripts/58_voltarget_costs.py); monthly
+    squared log deviation of realised volatility from the target, averaged over the in-range portfolios;
+    Diebold-Mariano test (lag 1) on monthly differences. Lower = better.
+Holm correction within each family as in scripts/15_hypotheses.py.
 """
 import importlib.util
 import sys
@@ -16,51 +20,30 @@ import pandas as pd  # noqa: E402
 
 from pvol.config import RESULTS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
-from pvol.evaluate import dm_test, group_index, load_run  # noqa: E402
+from pvol.evaluate import dm_test, group_index, load_run, targeting_loss, vol_targeting  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("hyp", Path(__file__).with_name("15_hypotheses.py"))
 hyp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hyp)
-_spec = importlib.util.spec_from_file_location("vt", Path(__file__).with_name("12_vol_targeting.py"))
-vt = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(vt)
-
-COV_MODELS = ["EWMA", "DCC", "DCCNL", "LW", "EWMANLS", "PCA-F"]
 
 
-def minvar_tests():
-    df = pd.read_csv(RESULTS / "main" / "tables" / "minvar_h5.csv")
+def minvar_tests(df):
+    """Symmetric network vs counterpart on the realised variance of the minimum-variance portfolios."""
     by = df.groupby(["model", "origin"]).realised_var.mean().unstack(0)  # origins x models
-    bench = min((m for m in COV_MODELS if m in by), key=lambda m: by[m].mean())
-    rows = []
-    for fam, pairs in (("H2-minvar", [(a, bench) for a in hyp.SYMMETRIC]),
-                       ("H1-minvar", [(a, hyp.COUNTERPART[a]) for a in hyp.SYMMETRIC])):
-        fr = []
-        for a, b in pairs:
-            d = (by[a] - by[b]).to_numpy()
-            stat, p = dm_test(d, 5)
-            fr.append(dict(hypothesis=fam, model=a, benchmark=b, loss_a=np.sqrt(by[a].mean() * 252),
-                           loss_b=np.sqrt(by[b].mean() * 252), mean_diff=d.mean(), dm=stat, p=p))
-        rows += hyp.family(fr)
-    return rows
+    fr = []
+    for a in hyp.SYMMETRIC:
+        b = hyp.COUNTERPART[a]
+        d = (by[a] - by[b]).to_numpy()
+        stat, p = dm_test(d, 5)
+        fr.append(dict(hypothesis="H1-minvar", model=a, benchmark=b, loss_a=np.sqrt(by[a].mean() * 252),
+                       loss_b=np.sqrt(by[b].mean() * 252), mean_diff=d.mean(), dm=stat, p=p))
+    return hyp.family(fr)
 
 
-def voltarget_tests(h):
-    p = load_panel()
-    R = p["R"].astype(np.float64)
-    run = load_run("main", h)
-    gidx = group_index(run["ports"])
-    cols = np.concatenate([gidx[g] for g in hyp.BLOCKS["in-range"] if g in gidx])
-    r = np.column_stack([R[:, q["ids"]] @ np.asarray(q["weights"]) for q in (run["ports"][j] for j in cols)])
-    month = 21
-    sq = {}
-    for m, f in run["F"].items():
-        if m.endswith(("-K2", "-K4", "-P2")) or not np.isfinite(f[:, cols]).all():
-            continue
-        mr = vt.managed_returns(r, f[:, cols] * 252, run["origins"], h)
-        n = (len(mr) // month) * month
-        mv = np.sqrt((mr[:n].reshape(-1, month, mr.shape[1]) ** 2).mean(1) * 252)
-        sq[m] = (np.log(mv) ** 2).mean(1)  # monthly, averaged over portfolios
+def voltarget_family(r, F, origins, h):
+    """r: (T_all, P) daily returns of the in-range portfolios; F: {model: (T, P) annualized variance forecasts at
+    `origins`}. Tests of the symmetric networks against the best classical model and against their counterparts."""
+    sq = {m: targeting_loss(vol_targeting(r, f, origins, h)[0]) for m, f in F.items() if np.isfinite(f).all()}
     classical = [m for m in hyp.CLASSICAL if m in sq]
     bench = min(classical, key=lambda m: sq[m].mean())
     rows = []
@@ -76,8 +59,16 @@ def voltarget_tests(h):
     return rows
 
 
+def voltarget_tests(h):
+    R = load_panel()["R"].astype(np.float64)
+    run = load_run("main", h)
+    cols = hyp.cols_of(group_index(run["ports"]), "in-range")
+    r = np.column_stack([R[:, q["ids"]] @ np.asarray(q["weights"]) for q in (run["ports"][j] for j in cols)])
+    return voltarget_family(r, {m: f[:, cols] * 252 for m, f in run["F"].items()}, run["origins"], h)
+
+
 if __name__ == "__main__":
-    rows = minvar_tests()
+    rows = minvar_tests(pd.read_csv(RESULTS / "main" / "tables" / "minvar_h5.csv"))
     for h in (1, 5, 22):
         rows += voltarget_tests(h)
     df = pd.DataFrame(rows)

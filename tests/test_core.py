@@ -31,7 +31,7 @@ def perturbed_output(model, panel, t, S, w, perm, gru_len):
         return model(inp).double(), model(inp_p).double()
 
 
-@pytest.mark.parametrize("name", ["PortMLP", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov", "VolCorr", "MLP-sorted", "MLP-tsort", "MLP-idsort", "DeepSetsP", "Linear",
+@pytest.mark.parametrize("name", ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov", "MLP-sorted", "MLP-idsort", "DeepSetsP", "Linear",
                                   "Linear-noasset", "Linear-noeuler", "Linear-nopairs", "Linear-noport", "Linear-portonly"])
 def test_invariant_models(panel, name):
     p, split = panel
@@ -63,16 +63,6 @@ def test_noninvariant_models_change(panel, name):
     assert (a - b).abs().max() > 1e-3
 
 
-def test_volcorr_starts_at_ewma(panel):
-    p, split = panel
-    gen = torch.Generator(device=DEV).manual_seed(1)
-    t, S, w = p.sample(32, 8, split.train, gen)
-    inp, _ = p.batch(t, S, w)
-    with torch.no_grad():
-        s = MODELS["VolCorr"]().to(DEV).eval()(inp)
-    assert torch.allclose(s, inp["base"], atol=1e-4)
-
-
 def test_target_alignment(panel):
     p, _ = panel
     ports = make_eval_portfolios(p.tickers, n_per_group=3)
@@ -84,24 +74,6 @@ def test_target_alignment(panel):
     w = torch.as_tensor([ports[j]["weights"]] * len(t_idx), device=DEV, dtype=torch.float32)
     _, y = p.batch(t, S, w, h=5)
     np.testing.assert_allclose(y.cpu().numpy(), Y[:, j], rtol=1e-4)
-
-
-def test_tie_broken_sort_with_equal_weights(panel):
-    p, split = panel
-    gen = torch.Generator(device=DEV).manual_seed(1)
-    t, S, _ = p.sample(64, 10, split.train, gen)
-    w = torch.full(S.shape, 0.1, device=DEV)
-    perm = torch.randperm(10, device=DEV)
-    out = {}
-    for name in ("MLP-sorted", "MLP-tsort"):
-        torch.manual_seed(0)
-        model = MODELS[name]().to(DEV).eval()
-        for m in model.modules():
-            if isinstance(m, torch.nn.Linear):
-                torch.nn.init.normal_(m.weight, std=0.05)
-        a, b = perturbed_output(model, p, t, S, w, perm, 0)
-        out[name] = (a - b).abs().max().item()
-    assert out["MLP-tsort"] < 1e-4 and out["MLP-sorted"] > 1e-3, out
 
 
 def test_linear_full_features_unchanged(panel):
@@ -202,8 +174,26 @@ def test_portfolio_pool(panel):
     assert torch.allclose(w.sum(1), torch.ones(64, device=DEV))
 
 
+def test_pool_sizes_match_the_pool(panel):
+    from pvol.dataset import PortfolioPool, pool_sizes
+
+    p, _ = panel
+    sizes = pool_sizes(50, 2, 20, seed=1)
+    pool = PortfolioPool(p, 50, 2, 20, (0.3, 1.0, 3.0), seed=1)
+    assert {int(N): len(pool.groups[int(N)][0]) for N in np.unique(sizes)} == {
+        int(N): int((sizes == N).sum()) for N in np.unique(sizes)}
+
+
+def test_effective_pool_size():
+    from pvol.dataset import effective_pool_size
+
+    assert effective_pool_size([5, 5, 7, 7]) == pytest.approx(4)  # equal groups: every portfolio equally likely
+    # sizes 2 (two portfolios) and 3 (one): probabilities 1/4, 1/4, 1/2, so 1 / (1/16 + 1/16 + 1/4) = 8/3
+    assert effective_pool_size([2, 2, 3]) == pytest.approx(8 / 3)
+
+
 def test_portfolio_pool_shuffle(panel):
-    """Experiment B1: the same pool portfolios, with the assets listed in a new random order in every draw."""
+    """The same pool portfolios, with the assets listed in a new random order in every draw."""
     from pvol.dataset import PortfolioPool
 
     p, split = panel

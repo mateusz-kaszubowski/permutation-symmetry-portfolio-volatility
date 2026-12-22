@@ -1,5 +1,5 @@
-"""Forest plot of the main comparisons: H1 (symmetric vs counterpart), C1 (symmetric vs Linear) and H2 (symmetric vs
-best classical model), in-range portfolios, every horizon and both universes.
+"""Forest plot of the main comparisons: each symmetric network vs its counterpart, vs Linear and vs the best classical
+model, in-range portfolios, main design, every horizon and both universes.
 
 Effect: mean daily QLIKE differential (first model minus second) in points of the in-range EWMA loss, with the 95%
 interval of the main (fixed-smoothing) Diebold-Mariano test (standard error = mean / DM statistic); filled markers: decided at
@@ -20,9 +20,9 @@ _spec.loader.exec_module(figs)
 plt = figs.plt
 
 SYM = ["DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"]
-FAMILIES = [("H1", "hypotheses.csv", dict(hypothesis="H1", block="in-range"), "vs counterpart"),
-            ("C1", "hypotheses_linear.csv", dict(hypothesis="C1", benchmark="Linear", block="in-range"), "vs Linear"),
-            ("H2", "hypotheses.csv", dict(hypothesis="H2", block="in-range"), "vs best classical")]
+FAMILIES = [("hypotheses.csv", dict(hypothesis="H1", block="in-range"), "vs counterpart"),
+            ("hypotheses_linear.csv", dict(hypothesis="C1", benchmark="Linear", block="in-range"), "vs Linear"),
+            ("hypotheses.csv", dict(hypothesis="H2", block="in-range"), "vs best classical")]
 UNI = [("ETF", figs.UNIVERSES[0][1], "o", "#0072B2"), ("Stocks", figs.UNIVERSES[1][1], "s", "#D55E00")]
 
 
@@ -40,7 +40,7 @@ def rows(root, fname, flt, h):
 if __name__ == "__main__":
     fig, axes = plt.subplots(3, 3, figsize=(figs.TEXTWIDTH, 5.6), sharey=True, sharex="row")
     ypos = np.arange(len(SYM))[::-1]
-    for j, (lab, fname, flt, title) in enumerate(FAMILIES):
+    for j, (fname, flt, title) in enumerate(FAMILIES):
         for i, h in enumerate((1, 5, 22)):
             ax = axes[i, j]
             ax.axvline(0, color=figs.INK2, lw=0.8)
@@ -53,7 +53,7 @@ if __name__ == "__main__":
                 ax.scatter(md[~dec], y[~dec], marker=mk, facecolor="white", edgecolor=col, s=22, zorder=3)
             ax.grid(axis="y", visible=False)
             if i == 0:
-                ax.set_title(f"{lab}: {title}", loc="left")
+                ax.set_title(f"Symmetric {title}", loc="left")
             if j == 0:
                 ax.set_ylabel(f"$h={h}$")
     axes[0, 0].set_yticks(ypos, [figs.lab(m) for m in SYM])

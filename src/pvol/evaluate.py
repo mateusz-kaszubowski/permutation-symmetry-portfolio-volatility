@@ -1,24 +1,22 @@
-"""Forecast evaluation: losses, Diebold-Mariano tests, Model Confidence Set, VaR backtests."""
+"""Forecast evaluation: losses, Diebold-Mariano tests, VaR backtests, volatility targeting."""
 import glob
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from arch.bootstrap import MCS
 from scipy import stats
 
 from .config import RESULTS, SEEDS
 from .portfolios import load
 
-# HAR-WLS, LogHAR-X, HEAVY and PCA-F: range-based and factor benchmarks (scripts/26_range_benchmarks.py)
-CLASSICAL = ["HIST", "EWMA", "EWMA-opt", "HAR", "HAR-WLS", "HARX", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "LW", "EWMANLS", "DCCNL",
-             "PCA-F"]
-# Linear and GBM: learned benchmarks on the information of the networks
-NEURAL = ["PortMLP", "Linear", "GBM", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
+# LogHAR-X and HEAVY: range-based benchmarks (scripts/26_range_benchmarks.py)
+CLASSICAL = ["EWMA", "HAR", "LogHAR-X", "HEAVY", "GARCH", "GJR", "DCC", "DCCNL"]
+# Linear: learned benchmark on the information of the networks
+NEURAL = ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet", "SetTransformer",
           "SetGRU", "EQCov"]
-# MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios), see scripts/41_sorted_ties.py
-INVARIANT = {"PortMLP", "Linear", "GBM", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
+# MLP-sorted is invariant except for ties in the weights (equal-weighted portfolios)
+INVARIANT = {"Linear", "MLP-sorted", "DeepSets", "PENet", "SetTransformer", "SetGRU", "EQCov"}
 Y_FLOOR = 1e-12
 
 
@@ -26,7 +24,7 @@ Y_FLOOR = 1e-12
 def load_run(exp, h, seeds=SEEDS):
     """Targets, origins, portfolios and forecasts (variance units). NN forecasts: per seed and seed-ensemble.
 
-    seeds: the seeds to load, by default the five seeds of every ensemble (K1 stores seeds 5-9 of
+    seeds: the seeds to load, by default the five seeds of every ensemble (the repetition with ten seeds stores seeds 5-9 of
     the stock universe under the same tags); None loads every seed on disk."""
     d = RESULTS / exp / f"h{h}"
     y = np.load(d / "targets.npy")
@@ -55,12 +53,6 @@ def qlike(y, f):
 
 def mse(y, f):
     return (y - f) ** 2
-
-
-def patton_bm1(y, f):
-    """Patton (2011) robust loss with b = -1 (homogeneous of degree 1), between QLIKE (b = -2) and MSE (b = 0)."""
-    y = np.maximum(y, Y_FLOOR)
-    return y * np.log(y / f) - y + f
 
 
 def group_index(ports):
@@ -118,19 +110,43 @@ def dm_test_nw(d, h):
     return stat, p
 
 
-# Model Confidence Set (Hansen, Lunde, Nason 2011)
+# block bootstrap
 def bootstrap_block(T, h):
     """Mean block length of the stationary bootstrap: T^(1/3), at least h (the loss differentials of h-day targets
     are autocorrelated up to lag h - 1) and at least 5."""
     return max(5, h, int(round(T ** (1 / 3))))
 
 
-def mcs(loss_df, size=0.10, reps=5000, block=None, seed=0, method="R", h=1):
-    """MCS p-values; method "R" (range statistic, main tables) or "max" (T_max statistic)."""
-    block = block or bootstrap_block(len(loss_df), h)
-    m = MCS(loss_df, size=size, reps=reps, block_size=block, method=method, bootstrap="stationary", seed=seed)
-    m.compute()
-    return m.pvalues["Pvalue"].reindex(loss_df.columns)
+# volatility targeting
+VT_TARGET = 0.10  # target volatility per year
+VT_LEVERAGE = 2.0  # largest exposure
+MONTH = 21
+
+
+def vol_targeting(r, f, origins, h, target=VT_TARGET, cap=VT_LEVERAGE):
+    """r: (T_all, P) daily returns; f: (T, P) annualized variance forecasts at `origins`. The exposure
+    e = min(target / sqrt(f), cap) is reset every h origins and held for h days. Returns the daily managed returns, the
+    units of exposure traded per day (on the first day after a reset; none for the first position) and the share of
+    capped resets per portfolio."""
+    reb = np.arange(0, len(origins), h)
+    e = np.minimum(target / np.sqrt(f[reb]), cap)  # (resets, P)
+    trade = np.abs(np.diff(e, axis=0, prepend=e[:1]))
+    ret, units = [], []
+    for k, t in enumerate(origins[reb]):
+        block = r[t + 1 : t + 1 + h] * e[k]
+        u = np.zeros_like(block)
+        u[0] = trade[k]
+        ret.append(block)
+        units.append(u)
+    return np.concatenate(ret), np.concatenate(units), (e >= cap).mean(0)
+
+
+def targeting_loss(g, target=VT_TARGET):
+    """Squared log deviation of the realized volatility of each complete month of g (days x portfolios) from the
+    target, averaged over the portfolios: one value per month."""
+    n = (len(g) // MONTH) * MONTH
+    mv = np.sqrt((g[:n].reshape(-1, MONTH, g.shape[1]) ** 2).mean(1) * 252)
+    return (np.log(mv / target) ** 2).mean(1)
 
 
 # VaR backtests (h = 1)

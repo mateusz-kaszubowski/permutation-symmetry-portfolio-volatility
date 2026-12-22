@@ -3,7 +3,7 @@
 
 main:  main design (fresh random portfolios in random order), h = 1, 5, 22.
 pool:  fixed pools of 50 and 500 portfolios with a fixed asset order (tags -P50, -P500) and the same pools in a new
-       random order in every draw (tags -P50s, -P500s), h = 5, as in A2 and B1.
+       random order in every draw (tags -P50s, -P500s), h = 5, as in the training on fixed pools.
 
 Usage: [PVOL_UNIVERSE=stocks] python scripts/59_symmetry_ablation.py main pool
 Resumable: finished (tag, seed) pairs are skipped.

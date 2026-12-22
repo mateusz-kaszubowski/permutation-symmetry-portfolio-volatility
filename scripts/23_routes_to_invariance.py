@@ -1,10 +1,10 @@
-"""Routes to invariance (B1-B4) and Deep Sets with pair summaries (A1-pairs).
+"""Routes to invariance and Deep Sets with weight-averaged correlations.
 
-shuffle   B1 (tags MLP-P50s, GRU-P500s, ...): fixed pools of A2, but a fresh random order of the assets in every draw.
-sorted    B2 (tags MLP-sorted-RAW, MLP-sorted-P50, MLP-sorted-P500): canonicalisation under the training conditions.
-tta       B3 (tags MLP-TTA, GRU-TTA): main-design networks whose forecast averages 8 random orderings of the constituents.
-pairs     A1-pairs (tags DeepSetsP, DeepSetsP-RAW): Deep Sets with the weight-averaged correlation of each constituent as extra input.
-subsample B4 (PVOL_UNIVERSE=stocks54): the main networks on a 54-stock subsample, h = 1 and 5.
+shuffle   (tags MLP-P50s, GRU-P500s, ...): the fixed training pools, but a fresh random order of the assets in every draw.
+sorted    (tags MLP-sorted-RAW, MLP-sorted-P50, MLP-sorted-P500): sorted inputs under the training conditions.
+tta       (tags MLP-TTA, GRU-TTA): main-design networks whose forecast averages 8 random orderings of the constituents.
+pairs     (tags DeepSetsP, DeepSetsP-RAW): Deep Sets with the weight-averaged correlation of each constituent as extra input.
+subsample (PVOL_UNIVERSE=stocks54): the main networks on a 54-stock subsample, h = 1 and 5.
 
 Usage: python scripts/23_routes_to_invariance.py shuffle sorted tta pairs        (PVOL_UNIVERSE=stocks ... for the stock universe)
        PVOL_UNIVERSE=stocks54 python scripts/23_routes_to_invariance.py subsample

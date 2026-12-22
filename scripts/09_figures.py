@@ -1,8 +1,8 @@
 """Figures for the paper (vector PDF, drawn at the final printed width so that fonts are not scaled).
 
 Style: text set by LaTeX (usetex: STIX, Type 1 fonts with correct text encoding); Okabe-Ito colors; panel titles
-(a), (b), ... aligned left; comparisons across networks as dot plots. The forest plot and the learning curves are
-drawn by scripts/53_forest_plot.py and scripts/54_learning_curves.py with the same style.
+(a), (b), ... aligned left; comparisons across networks as dot plots. The forest plot is drawn by
+scripts/53_forest_plot.py with the same style.
 Run once (it reads both universes).
 """
 import os

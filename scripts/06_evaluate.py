@@ -1,7 +1,7 @@
-"""Evaluation tables for an experiment: losses by portfolio group and block; for the main experiment also the Model
-Confidence Set of every block, the permutation consistency of the networks and the value-at-risk backtest.
+"""Evaluation tables: losses of every model on the in-range and long-short portfolios, the permutation consistency of
+the networks and the value-at-risk backtest.
 
-Horizons without network forecasts are skipped (the held-out experiment of the stock universe runs at h = 5 only).
+Horizons without network forecasts are skipped.
 Usage: python scripts/06_evaluate.py main [seeds...]
 """
 import sys
@@ -13,19 +13,11 @@ import pandas as pd  # noqa: E402
 
 from pvol.config import HORIZONS, RESULTS, SEEDS  # noqa: E402
 from pvol.data import load_panel  # noqa: E402
-from pvol.evaluate import CLASSICAL, NEURAL, daily_loss, group_index, load_run, mcs, mse, qlike, var_backtest  # noqa: E402
+from pvol.evaluate import CLASSICAL, NEURAL, group_index, load_run, mse, qlike, var_backtest  # noqa: E402
 from pvol.portfolios import load  # noqa: E402
 
-GROUP_SETS = {
-    "main": {
-        "in-range": ["N5", "N10", "N20", "N10-conc", "N10-EW"],
-        "larger-N": ["N30", "N40", "EW-all"],
-        "long-short": ["N10-LS"],
-        "structured": ["60/40", "AllWeather", "GlobalMulti"],
-    },
-    "heldout": {"unseen-assets": ["H5", "H10", "H10-EW"]},
-}
-MAIN_SEEDS = SEEDS  # seeds 5-9 (K1, stocks at h = 1) enter only the repetition with ten seeds
+GROUP_SETS = {"in-range": ["N5", "N10", "N20", "N10-conc", "N10-EW"], "long-short": ["N10-LS"]}
+MAIN_SEEDS = SEEDS  # seeds 5-9 (stocks at h = 1) enter only the repetition with ten seeds
 
 
 def write_rows(rows, path):
@@ -48,11 +40,7 @@ def evaluate_h(exp, h, seeds, out):
     Lq = {m: qlike(y, F[m]) for m in models}
     Lm = {m: mse(y, F[m]) for m in models}
     rows = []
-    # block sets present in this universe (e.g. no structured allocations for the stock universe)
-    group_sets = {b: gs for b, gs in GROUP_SETS[exp].items() if any(g in gidx for g in gs)}
-    # losses per individual group and per group set
-    blocks = {**{g: [g] for g in gidx}, **group_sets}
-    for b, groups in blocks.items():
+    for b, groups in GROUP_SETS.items():
         cols = np.concatenate([gidx[g] for g in groups if g in gidx])
         for m in models:
             q = Lq[m][:, cols]
@@ -65,17 +53,6 @@ def evaluate_h(exp, h, seeds, out):
     tab["qlike_rel_ewma"] = tab.qlike / tab.block.map(ref.qlike)
     tab["mse_rel_ewma"] = tab.mse / tab.block.map(ref.mse)
     tab.to_csv(out / f"losses_h{h}.csv", index=False)
-    if exp != "main":  # the held-out experiment reports the losses; G1c is tested in scripts/15_hypotheses.py
-        return tab
-
-    # Model Confidence Set on the daily cross-sectional average QLIKE, per block
-    mcs_rows = []
-    for b, groups in group_sets.items():
-        cols = np.concatenate([gidx[g] for g in groups if g in gidx])
-        daily = {m: daily_loss(Lq[m], cols) for m in models if np.isfinite(Lq[m][:, cols]).all()}
-        pv = mcs(pd.DataFrame(daily), size=0.10, h=h)
-        mcs_rows += [dict(h=h, block=b, model=m, p_value=v) for m, v in pv.items()]
-    pd.DataFrame(mcs_rows).to_csv(out / f"mcs_h{h}.csv", index=False)
 
     # permutation consistency
     perm_path = RESULTS / exp / "perm_portfolios.json"
@@ -84,7 +61,7 @@ def evaluate_h(exp, h, seeds, out):
     perm_k = np.array([p["perm"] for p in pp], dtype=int)
     d = RESULTS / exp / f"h{h}" / "preds"
     pc = []
-    for m in NEURAL + ["MLP-TTA", "GRU-TTA"]:  # with the networks averaged over eight orderings (B3)
+    for m in NEURAL + ["MLP-TTA", "GRU-TTA"]:  # with the networks averaged over eight orderings
         files = sorted(f for f in d.glob(f"{m}__s*__perm.npy") if int(f.name.split("__s")[1].split("__")[0]) in MAIN_SEEDS)
         if not files or not len(pp):
             continue
@@ -105,7 +82,7 @@ def evaluate_h(exp, h, seeds, out):
 
     # VaR backtest (h = 1, in-range portfolios)
     if h == 1:
-        ci = np.concatenate([gidx[g] for g in group_sets["in-range"] if g in gidx])
+        ci = np.concatenate([gidx[g] for g in GROUP_SETS["in-range"] if g in gidx])
         R = load_panel()["R"].astype(np.float64)
         r_next = np.column_stack([R[run["origins"] + 1][:, q["ids"]] @ np.asarray(q["weights"]) for q in ports])
         vr = []
@@ -127,6 +104,6 @@ if __name__ == "__main__":
         if not (d / "targets.npy").exists() or not any((d / "preds").glob("*__s*.npy")):
             continue
         tab = evaluate_h(exp, h, seeds, out)
-        piv = tab[tab.block.isin(GROUP_SETS[exp])].pivot(index="model", columns="block", values="qlike_rel_ewma")
+        piv = tab.pivot(index="model", columns="block", values="qlike_rel_ewma")
         print(f"\n=== {exp} h={h}: QLIKE relative to EWMA ===")
         print(piv.reindex(order(piv.index)).round(3).to_string())

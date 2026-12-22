@@ -155,3 +155,17 @@ def test_simulate_prices_are_valid_ohlc():
     assert df.shape == (len(pd.bdate_range("2012-01-02", "2012-12-31")), 12) and np.isfinite(df.to_numpy()).all()
     assert (L > 0).all() and (H >= np.maximum(O, C)).all() and (L <= np.minimum(O, C)).all()
     assert df.equals(data.simulate_prices(["A", "B", "C"], "2012-01-02", "2012-12-31", seed=1))  # seeded
+
+
+def test_sample_tables():
+    """Length of the sample and the forecast origins per test year and horizon."""
+    from conftest import load_script
+    from pvol.dataset import origins_in_year
+
+    desc = load_script("07_descriptives.py")
+    dates = pd.bdate_range("2019-01-01", "2020-03-31").strftime("%Y-%m-%d").to_numpy()
+    origins = {h: origins_in_year(dates, 2020, h) for h in (1, 5)}
+    sample, per_year = desc.sample_tables(dates, origins)
+    assert sample.to_dict("records") == [dict(first_date="2019-01-01", last_date="2020-03-31", n_days=len(dates))]
+    assert per_year.to_dict("records") == [dict(h=1, year=2020, n=len(origins[1])),
+                                           dict(h=5, year=2020, n=len(origins[1]) - 4)]

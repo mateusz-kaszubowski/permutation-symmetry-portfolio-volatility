@@ -1,9 +1,9 @@
-"""Broader search (K3, K14) and sort key (K4).
+"""Broader search and sort key.
 
 wide:    main design with the settings of the broader search (scripts/36_tune_wide.py, best_hp_wide.json), tag '<model>-wide';
          networks and Linear, h = 1, 5, 22, seeds 0-4.
 wideh:   the same with the settings selected at the horizon of evaluation (best_hp_wide_h1.json, best_hp_wide_h22.json),
-         tag '<model>-wideh', h = 1 and 22, seeds 0-4 (K14; at h = 5 these are the settings of K3).
+         tag '<model>-wideh', h = 1 and 22, seeds 0-4 (at h = 5 these are the settings of 'wide').
 sortkey: MLP with slots ordered by asset index (MLP-idsort, settings of MLP-sorted), h = 5: main design (tag MLP-idsort,
          seeds 0-4), raw inputs (MLP-idsort-RAW, seeds 0-4), fixed pool of 50 portfolios (MLP-idsort-P50, seeds 0-4).
 

@@ -4,8 +4,7 @@ the decision table (EWMA, GJR-GARCH, HEAVY) the time to forecast 1,000 new ten-a
 (one core), including the estimation on the training window that a univariate model needs for every new portfolio
 (measured on 50 portfolios and scaled).
 
-Writes results*/main/tables/compute_cost.csv for the current universe (PVOL_UNIVERSE); the table of the supplementary
-material is written by scripts/46_supplement_tables.py.
+Writes results*/main/tables/compute_cost.csv for the current universe (PVOL_UNIVERSE).
 """
 import re
 import sys
@@ -96,7 +95,7 @@ if __name__ == "__main__":
     hp = load_tuned_hp()
     tt = train_times()
     rows = []
-    for name in (m for m in NEURAL if m != "GBM"):  # the networks and Linear (GBM runs on the CPU)
+    for name in NEURAL:  # the networks and Linear
         model = build_model(name, hp.get("SetTransformer" if name == "SetTransformerPos" else name)).to(panel.device).eval()
         r = dict(model=name, params=sum(p.numel() for p in model.parameters()))
         for N in (10, panel.M):

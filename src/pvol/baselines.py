@@ -35,27 +35,6 @@ def ewma_forecast(S_ewma, p, t_idx):
     return np.einsum("i,tij,j->t", w, Ssub, w)
 
 
-EWMA_GRID = np.round(np.arange(0.900, 0.9951, 0.005), 3)
-
-
-def ewma_opt_forecast(rp, fit_idx, t_idx, h, grid=EWMA_GRID, init=22):
-    """EWMA of the squared portfolio returns, v_t = lam v_{t-1} + (1 - lam) r_t^2 (started at the mean of the first init
-    squared returns), with lam chosen from grid by the mean QLIKE of the h-day targets on the origins fit_idx (training
-    window); flat forecast over the horizon. Returns (forecasts at t_idx, chosen lam)."""
-    from scipy.signal import lfilter
-    r2 = rp ** 2
-    c = np.concatenate([[0.0], np.cumsum(r2)])
-    y = np.maximum((c[fit_idx + 1 + h] - c[fit_idx + 1]) / h, 1e-12)
-    best, best_loss, best_v = None, np.inf, None
-    for lam in grid:
-        v = lfilter([1 - lam], [1, -lam], r2, zi=[lam * r2[:init].mean()])[0]
-        ratio = y / np.maximum(v[fit_idx], 1e-12)
-        loss = np.mean(ratio - np.log(ratio) - 1)
-        if loss < best_loss:
-            best, best_loss, best_v = lam, loss, v
-    return best_v[t_idx], best
-
-
 # HAR (Corsi, 2009) on the portfolio series
 def har_design(rp, t_idx):
     c = np.concatenate([[0.0], np.cumsum(rp**2)])
@@ -72,7 +51,7 @@ def har_forecast(rp, fit_idx, t_idx, h):
     return np.where(f > VAR_FLOOR, f, fallback), beta
 
 
-# HAR-X: HAR + range-based portfolio regressors
+# range-based portfolio variances (regressors of LogHAR-X and HEAVY)
 def range_portfolio_var(X, P, p, t_idx, feat_idx):
     """w' D_k R_ewma D_k w, with D_k = diag(sqrt(mean range-based variance over k days)); one column per k."""
     ids, w = p["ids"], np.asarray(p["weights"])
@@ -84,15 +63,6 @@ def range_portfolio_var(X, P, p, t_idx, feat_idx):
         ws = w * sd
         cols.append(np.einsum("ti,tij,tj->t", ws, Rc, ws))
     return np.column_stack(cols)
-
-
-def harx_forecast(rp, X, P, p, fit_idx, t_idx, h, feat_idx):
-    c = np.concatenate([[0.0], np.cumsum(rp**2)])
-    y = (c[fit_idx + h + 1] - c[fit_idx + 1]) / h
-    Z = lambda idx: np.column_stack([har_design(rp, idx), range_portfolio_var(X, P, p, idx, feat_idx)])
-    beta, *_ = np.linalg.lstsq(Z(fit_idx), y, rcond=None)
-    f = Z(t_idx) @ beta
-    return np.where(f > VAR_FLOOR, f, hist_forecast(rp, t_idx)), beta
 
 
 # GARCH / GJR-GARCH(1,1)
@@ -273,37 +243,3 @@ def cov_to_corr_np(S):
     C = S / np.outer(d, d)
     np.fill_diagonal(C, 1.0)
     return C
-
-
-def ledoit_wolf_2004(X):
-    """Linear shrinkage towards a scaled identity (Ledoit and Wolf, 2004, JMVA)."""
-    from sklearn.covariance import ledoit_wolf
-
-    return ledoit_wolf(X)[0]
-
-
-def rolling_shrinkage_covs(R, t_idx, window=250, kind="lw", S_ewma=None):
-    """Covariance forecasts made at each origin t from the last `window` daily returns (up to and including t).
-    kind='lw': Ledoit-Wolf (2004) covariance; kind='ewma-nls': EWMA volatilities with the correlation matrix
-    from analytical nonlinear shrinkage of the window's covariance."""
-    out = np.empty((len(t_idx), R.shape[1], R.shape[1]))
-    for k, t in enumerate(t_idx):
-        X = R[t - window + 1 : t + 1]
-        if kind == "lw":
-            out[k] = ledoit_wolf_2004(X)
-        elif kind == "ewma-nls":
-            C = cov_to_corr_np(analytical_shrinkage(X))
-            sd = np.sqrt(np.diag(S_ewma[t]).astype(np.float64))
-            out[k] = C * np.outer(sd, sd)
-        else:
-            raise ValueError(kind)
-    return out
-
-
-def quad_forms(Sig, portfolios):
-    """w' Sigma_t w for every origin (rows of Sig) and portfolio."""
-    out = np.empty((Sig.shape[0], len(portfolios)))
-    for j, p in enumerate(portfolios):
-        ids, w = p["ids"], np.asarray(p["weights"])
-        out[:, j] = np.einsum("i,tij,j->t", w, Sig[:, ids][:, :, ids], w)
-    return out

@@ -1,4 +1,4 @@
-"""Confidence intervals and equivalence tests for C1 (symmetric network vs Linear) and H1 (symmetric vs counterpart).
+"""Confidence intervals and equivalence tests of the symmetric networks against Linear and against their counterparts.
 
 The standard error of every mean daily loss differential is recovered from the fixed-smoothing Diebold-Mariano statistic
 already stored with it (se = mean / DM), so the intervals use exactly the variance of the tests, with the t distribution

@@ -1,4 +1,4 @@
-"""Targets and classical benchmark forecasts for all experiments/horizons/test years."""
+"""Targets and the forecasts of EWMA, HAR, GARCH, GJR-GARCH and DCC for every horizon and test year."""
 import sys
 from pathlib import Path
 
@@ -8,10 +8,7 @@ from pvol.data import load_panel  # noqa: E402
 from pvol.experiment import Experiment  # noqa: E402
 
 if __name__ == "__main__":
-    exps = sys.argv[1:] or ["main", "heldout"]
-    p = load_panel()
-    for name in exps:
-        ex = Experiment(name, p)
-        for h in HORIZONS:
-            ex.write_targets(h)
-            ex.run_baselines(h)
+    ex = Experiment("main", load_panel())
+    for h in HORIZONS:
+        ex.write_targets(h)
+        ex.run_baselines(h)

@@ -1,9 +1,10 @@
-"""Tests of the linear model and ten seeds that are not covered by 15_hypotheses.py.
+"""Tests of the symmetric networks against Linear and the repetitions with ten seeds.
 
-C1, C3: symmetric network vs the Linear (C1) and GBM (C3) benchmarks, in-range, h = 1, 5, 22 (Holm over the hypothesis (scripts/60_holm_families.py); the Holm correction over each hypothesis is applied by scripts/60_holm_families.py).
-K1:  H1, B3 and B4 at h = 1 with ensembles of ten seeds (seeds 0-4 of the main runs plus seeds 5-9 of K1, stored under
-     the same tags); stock universe and the 54-stock subsample.
-(K2: 15_hypotheses.py --suffix=-RF.)
+Rows 'C1': symmetric network vs Linear, in-range, h = 1, 5, 22.
+Rows 'K1-H1', 'K1-B3', 'K1-B4': symmetric network vs counterpart, vs counterpart averaged over eight orderings, and vs
+     counterpart on the 54-stock subsample, at h = 1 with ensembles of ten seeds (seeds 0-4 of the main runs plus seeds
+     5-9 of scripts/25_linear_seeds.py, stored under the same tags); stock universe and the 54-stock subsample.
+The Holm correction over each kind of comparison is applied by scripts/60_holm_families.py.
 
 Usage: [PVOL_UNIVERSE=stocks|stocks54] python scripts/29_linear_tests.py
 """
@@ -44,12 +45,10 @@ if __name__ == "__main__":
         y = R["y"]
         F = load_run("main", h)["F"]  # main analysis: seeds 0-4 only
         ci = hyp.cols_of(group_index(R["ports"]), "in-range")
-        if UNIVERSE_NAME != "stocks54":
-            for bench in ("Linear", "GBM"):
-                if bench in F:
-                    fam = [compare(qlike(y, F[a]), qlike(y, F[bench]), ci, h, hypothesis="C1" if bench == "Linear" else "C3", h=h, block="in-range",
-                                   model=a, benchmark=bench) for a in SYM if a in F]
-                    rows += hyp.family(fam)
+        if UNIVERSE_NAME != "stocks54" and "Linear" in F:
+            fam = [compare(qlike(y, F[a]), qlike(y, F["Linear"]), ci, h, hypothesis="C1", h=h, block="in-range",
+                           model=a, benchmark="Linear") for a in SYM if a in F]
+            rows += hyp.family(fam)
         if h == 1 and any(max(runs) >= 9 for runs in R["F_seed"].values()):  # ten seeds stored
             E = {}
             for m in set(SYM) | set(CP.values()) | {"MLP-TTA", "GRU-TTA"}:

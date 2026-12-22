@@ -6,7 +6,7 @@ import torch
 from pvol import models
 from pvol import train as tr
 from pvol.data import load_panel
-from pvol.dataset import PanelGPU, PortfolioPool, make_split, origins_in_year, sample_weights, year_bounds
+from pvol.dataset import PanelGPU, PortfolioPool, make_split, origins_in_year, sample_weights
 from pvol.portfolios import make_eval_portfolios, random_weights
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
@@ -88,10 +88,6 @@ def test_train_model_early_stopping(panel):
 
 def test_train_model_protocol_options(panel):
     p, split = panel
-    _, info = tr.train_model("Linear", p, split, 5, 0, cfg=tr.TrainCfg(**TINY, top_k_avg=2))
-    assert np.isfinite(info["best_val"])
-    model, info = tr.train_model("Linear", p, split, 5, 0, cfg=tr.TrainCfg(**TINY, refit=True, refit_min_epochs=2))
-    assert info["refit_epochs"] >= 2
     model, info = tr.train_model("DeepSets", p, split, 5, 0, cfg=tr.TrainCfg(**TINY, raw_inputs=True),
                                  hp=dict(d=16, phi=(16,), rho=(16,)))
     assert model.raw_inputs is True
@@ -101,8 +97,6 @@ def test_train_model_protocol_options(panel):
 
 def test_train_model_rejects_bad_configs(panel):
     p, split = panel
-    with pytest.raises(ValueError):
-        tr.train_model("Linear", p, split, 5, 0, cfg=tr.TrainCfg(**TINY, refit=True, portfolio_pool=10))
     with pytest.raises(ValueError):
         tr.train_model("Linear", p, split, 5, 0, cfg=tr.TrainCfg(**TINY, gru_len=10))
 
@@ -181,14 +175,6 @@ def test_sample_weights():
         sample_weights(2, 2, gen, "cpu", scheme="other")
 
 
-def test_make_split_train_years(panel):
-    p, _ = panel
-    full = make_split(p.dates, p.first_valid, 2022, 5)
-    short = make_split(p.dates, p.first_valid, 2022, 5, train_years=2)
-    assert short.train[0] == year_bounds(p.dates, 2019)[0] and short.train[1] == full.train[1]
-    assert make_split(p.dates, p.first_valid, 2022, 5, train_years=50).train == full.train
-
-
 def test_random_weights_and_eval_portfolios():
     g = np.random.default_rng(0)
     assert np.allclose(random_weights(g, 4, "long_only", np.inf), 0.25)
@@ -197,9 +183,8 @@ def test_random_weights_and_eval_portfolios():
     assert np.isclose(np.abs(ls).sum(), 1)
     ports = make_eval_portfolios(["A", "B", "C"], n_per_group=2)
     assert {q["group"] for q in ports} == {"EW-all"}  # every random group needs more assets
-    held = make_eval_portfolios([f"T{i}" for i in range(20)], pool_ids=[1, 5, 7, 9, 11], n_per_group=3,
-                                structured=False)
-    assert {q["group"] for q in held} == {"N5"} and all(set(q["ids"]) == {1, 5, 7, 9, 11} for q in held)
+    five = make_eval_portfolios([f"T{i}" for i in range(5)], n_per_group=3, structured=False)
+    assert {q["group"] for q in five} == {"N5"} and all(set(q["ids"]) == set(range(5)) for q in five)
 
 
 def test_save_and_load_portfolios(tmp_path):

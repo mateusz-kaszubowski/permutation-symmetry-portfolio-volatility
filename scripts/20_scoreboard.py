@@ -1,4 +1,4 @@
-"""Scoreboard of all hypotheses for both universes, built from results*/main/tables/hypotheses*.csv.
+"""Verdicts of the comparisons for both universes, built from results*/main/tables/hypotheses*.csv.
 
 Each cell counts the pairs (or comparisons) of the family whose verdict is 'more accurate', out of the pairs tested;
 a trailing '-k' marks k comparisons with the opposite significant verdict ('less accurate').
@@ -19,53 +19,52 @@ E, R = "economic_tests.csv", "hypotheses_routes.csv"
 
 LINEAR_TESTS = "hypotheses_linear.csv"
 # (label, file, filter[, suffix of the results directory that replaces the stock universe]); file None = section title
-# main text: the families of the three research questions
+# main text: every comparison of the article, $h=5$ unless stated otherwise
 ROWS = [
-    ("Primary hypotheses and the comparison with Linear", None, None),
-    *[(f"H1: symmetric vs counterpart, $h={h}$", "hypotheses.csv", dict(hypothesis="H1", h=h, block="in-range"))
+    ("Main design", None, None),
+    *[(f"Symmetric vs counterpart, $h={h}$", "hypotheses.csv", dict(hypothesis="H1", h=h, block="in-range"))
       for h in (1, 5, 22)],
-    *[(f"H2: symmetric vs best classical, $h={h}$", "hypotheses.csv", dict(hypothesis="H2", h=h, block="in-range"))
+    *[(f"Symmetric vs best classical, $h={h}$", "hypotheses.csv", dict(hypothesis="H2", h=h, block="in-range"))
       for h in (1, 5, 22)],
-    *[(f"C1: symmetric vs Linear, $h={h}$", LINEAR_TESTS, dict(hypothesis="C1", h=h, benchmark="Linear"))
+    *[(f"Symmetric vs Linear, $h={h}$", LINEAR_TESTS, dict(hypothesis="C1", h=h, benchmark="Linear"))
       for h in (1, 5, 22)],
-    ("RQ1: architecture against learned symmetry", None, None),
-    ("A1: raw inputs", "hypotheses_conditions.csv", dict(hypothesis="A1")),
-    ("A2: pool of 50 portfolios", "hypotheses_conditions.csv", dict(hypothesis="A2", block="in-range, pool 50")),
-    ("A2: pool of 500 portfolios", "hypotheses_conditions.csv", dict(hypothesis="A2", block="in-range, pool 500")),
-    ("A4: Set Transformer vs + positions, main design", R, dict(hypothesis="A4", block="in-range, main design")),
-    ("A4: Set Transformer vs + positions, pools", R,
-     dict(hypothesis="A4", block=["in-range, pool 50", "in-range, pool 500"])),
-    ("RQ2: simpler routes to invariance", None, None),
-    ("B1: pool of 50 vs shuffled counterpart", R, dict(hypothesis="B1a", block="in-range, pool 50, shuffled counterpart")),
-    ("B1: pool of 500 vs shuffled counterpart", R,
+    ("Set Transformer vs its version with positions, $h=1,5,22$", R, dict(hypothesis="A4", block="in-range, main design")),
+    ("Symmetric vs MLP-sorted, $h=1,5,22$", R, dict(hypothesis="B2", block="in-range, main design")),
+    ("Symmetric vs counterpart averaged over orderings, $h=1,5$", R, dict(hypothesis="B3")),
+    ("Symmetric vs counterpart, long--short portfolios, $h=1,5,22$", "hypotheses.csv", dict(hypothesis="G1b")),
+    ("Raw inputs", None, None),
+    ("Symmetric vs counterpart", "hypotheses_conditions.csv", dict(hypothesis="A1")),
+    ("Symmetric vs Linear", "hypotheses_raw.csv", dict(hypothesis="C2")),
+    ("Deep Sets with weight-averaged correlations vs MLP", R, dict(hypothesis="A1-pairs")),
+    ("Symmetric vs MLP-sorted", R, dict(hypothesis="B2", block="in-range, raw inputs")),
+    ("Fixed pools", None, None),
+    ("Pool of 50: symmetric vs counterpart", "hypotheses_conditions.csv", dict(hypothesis="A2", block="in-range, pool 50")),
+    ("Pool of 500: symmetric vs counterpart", "hypotheses_conditions.csv",
+     dict(hypothesis="A2", block="in-range, pool 500")),
+    ("Pool of 50: symmetric vs reshuffled counterpart", R,
+     dict(hypothesis="B1a", block="in-range, pool 50, shuffled counterpart")),
+    ("Pool of 500: symmetric vs reshuffled counterpart", R,
      dict(hypothesis="B1a", block="in-range, pool 500, shuffled counterpart")),
-    ("B2: vs MLP-sorted, main design", R, dict(hypothesis="B2", block="in-range, main design")),
-    ("B2: vs MLP-sorted, raw inputs", R, dict(hypothesis="B2", block="in-range, raw inputs")),
-    ("B2: vs MLP-sorted, pool of 50", R, dict(hypothesis="B2", block="in-range, pool 50")),
-    ("B2: vs MLP-sorted, pool of 500", R, dict(hypothesis="B2", block="in-range, pool 500")),
-    ("B3: vs counterpart averaged over orderings", R, dict(hypothesis="B3")),
-    ("B4: H1 on 54 stocks", R, dict(hypothesis="B4"), "_stocks54"),
-    ("RQ3: flexibility without the engineered features", None, None),
-    ("C2: vs invariant linear, raw inputs", "hypotheses_raw.csv", dict(hypothesis="C2")),
-    ("Repetitions with ten seeds (same test days), $h=1$", None, None),
-    ("H1", LINEAR_TESTS, dict(hypothesis="K1-H1", h=1), "_stocks"),
-    ("B3", LINEAR_TESTS, dict(hypothesis="K1-B3", h=1), "_stocks"),
-    ("B4", LINEAR_TESTS, dict(hypothesis="K1-B4", h=1), "_stocks54"),
+    ("Pools: Set Transformer vs its version with positions", R,
+     dict(hypothesis="A4", block=["in-range, pool 50", "in-range, pool 500"])),
+    ("Pool of 50: symmetric vs MLP-sorted", R, dict(hypothesis="B2", block="in-range, pool 50")),
+    ("Pool of 500: symmetric vs MLP-sorted", R, dict(hypothesis="B2", block="in-range, pool 500")),
 ]
 # robustness of the comparisons one day ahead and the role of the features (main text)
 ROBUST_ROWS = [
-    ("H1 one day ahead", None, None),
+    ("Symmetric vs counterpart, $h=1$", None, None),
     ("Main design", "hypotheses.csv", dict(hypothesis="H1", h=1, block="in-range")),
+    ("54 stocks, $h=1,5$", R, dict(hypothesis="B4"), "_stocks54"),
+    ("Ten seeds (same test days)", LINEAR_TESTS, dict(hypothesis="K1-H1", h=1), "_stocks"),
+    ("54 stocks, ten seeds", LINEAR_TESTS, dict(hypothesis="K1-B4", h=1), "_stocks54"),
     ("Broader search, selected at $h=5$", "hypotheses_search.csv", dict(hypothesis="K3a", h=1)),
     ("Broader search, selected at $h=1$", "hypotheses_search.csv", dict(hypothesis="K14a", h=1)),
-    ("Ten seeds (same test days)", LINEAR_TESTS, dict(hypothesis="K1-H1", h=1), "_stocks"),
     ("Newey--West test", "hypotheses_raw.csv", dict(hypothesis="K12-H1", h=1)),
     ("Without 2020", "hypotheses_excl_year.csv", dict(hypothesis="H1", h=1, block="in-range, excl. 2020")),
     ("Without 2026", "hypotheses_excl_year.csv", dict(hypothesis="H1", h=1, block="in-range, excl. 2026")),
     ("Without USO and UNG / the top-decile stocks", "hypotheses_sample.csv", dict(hypothesis=["K18-H1", "K17-H1"], h=1)),
     ("Deep Sets vs networks of matched size", "hypotheses_checks.csv", dict(hypothesis="K7", h=1)),
-    ("Networks vs per-asset volatility model", "hypotheses_volcorr.csv", dict(hypothesis="K15a", h=1)),
-    ("C1 one day ahead", None, None),
+    ("Symmetric vs Linear, $h=1$", None, None),
     ("Main design", LINEAR_TESTS, dict(hypothesis="C1", h=1, benchmark="Linear")),
     ("Broader search, selected at $h=5$", "hypotheses_search.csv", dict(hypothesis="K3b", h=1)),
     ("Broader search, selected at $h=1$", "hypotheses_search.csv", dict(hypothesis="K14b", h=1)),
@@ -78,27 +77,6 @@ ROBUST_ROWS = [
     ("Without the portfolio-level features", "hypotheses_checks.csv", dict(hypothesis="K6", model="Linear-noport")),
     ("Portfolio-level features only", "hypotheses_checks.csv", dict(hypothesis="K6", model="Linear-portonly")),
 ]
-# the main comparisons, shown in the main text as a forest plot (scripts/53_forest_plot.py)
-ROWS_MAIN = [r for r in ROWS[1:10]]
-# secondary families (supplementary material, written by scripts/46_supplement_tables.py)
-ROWS_SUPP = [
-    *ROWS_MAIN,
-    *[(f"H2 (classical models without range-based variances), $h={h}$", "hypotheses_h2norange.csv",
-       dict(hypothesis="H2", h=h, block="in-range")) for h in (1, 5, 22)],
-    ("H1: minimum-variance portfolios", E, dict(hypothesis="H1-minvar")),
-    *[(f"H1: volatility targeting, $h={h}$", E, dict(hypothesis="H1-voltarget", h=h)) for h in (1, 5, 22)],
-    ("H2: minimum-variance portfolios", E, dict(hypothesis="H2-minvar")),
-    *[(f"H2: volatility targeting, $h={h}$", E, dict(hypothesis="H2-voltarget", h=h)) for h in (1, 5, 22)],
-    ("G1: advantage grows with $N$", "hypotheses.csv", dict(hypothesis="G1a", h=5)),
-    ("G1: long--short weights, $h=5$", "hypotheses.csv", dict(hypothesis="G1b", h=5)),
-    ("G1: unseen assets, $h=5$", "hypotheses.csv", dict(hypothesis="G1c", h=5)),
-    ("G2: short training history", "hypotheses.csv", dict(hypothesis="G2")),
-    ("A3: portfolios with $N>20$", "hypotheses_conditions.csv", dict(hypothesis="A3")),
-    ("Deep Sets + pairs vs MLP, raw inputs", R, dict(hypothesis="A1-pairs")),
-    *[(f"C3: symmetric vs GBM, $h={h}$", LINEAR_TESTS, dict(hypothesis="C3", h=h, benchmark="GBM")) for h in (1, 5, 22)],
-]
-
-
 IN_RANGE = ["N5", "N10", "N20", "N10-conc", "N10-EW"]
 
 
@@ -151,21 +129,20 @@ def write(rows, name, label, caption):
     L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
          "\\caption{" + caption + " Verdict: comparisons decided in favor of the symmetric network out of those tested; "
          "($-k$): $k$ against it; `--': not run. Effect: range of the mean QLIKE differential in pp, "
-         "negative favors the symmetric network" + ("" if name == "scoreboard" else " (growth with $N$, G2: the stated condition); no effect size for the economic "
-                      "comparisons") + ". $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm over all "
-         "comparisons of the hypothesis)."
+         "negative favors the symmetric network. $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm over all "
+         "comparisons of the same kind)."
          + "}\\label{" + label + "}",
          "\\begin{tabular}{lcrrcrr}\\toprule",
          " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
          "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}",
-         "Hypothesis & " + " & ".join("verdict & effect (pp) & $p_{\\text{Holm}}$" for _ in UNIVERSES)
+         "Comparison & " + " & ".join("verdict & effect (pp) & $p_{\\text{Holm}}$" for _ in UNIVERSES)
          + "\\\\ \\midrule"]
     for i, (lbl, fname, flt, *alt) in enumerate(rows):
         if fname is None:
             L += ([] if i == 0 else ["\\midrule"]) + [f"\\multicolumn{{7}}{{l}}{{\\emph{{{lbl}}}}}\\\\"]
             continue
         roots = [root for _, root in UNIVERSES]
-        if alt:  # run on a sub-universe only (B4): no ETF cell, stock cell from that directory
+        if alt:  # run on a sub-universe only: no ETF cell, stock cell from that directory
             roots = [None, Path(str(BASE) + alt[0])]
         cells = [cell(r, fname, flt) if r else ("--", "", "") for r in roots]
         L.append(f"{lbl} & " + " & ".join(f"{c} & {e} & {p}" for c, e, p in cells) + "\\\\")
@@ -177,13 +154,13 @@ def write(rows, name, label, caption):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     write(ROWS, "scoreboard", "tab:scoreboard",
-          "Verdicts of the hypotheses, $h=5$ unless stated otherwise (A4, B2 in the main design and B3: all horizons "
-          "of the design). B4 and its repetition with ten seeds use 54 stocks.")
+          "Verdicts of the comparisons, $h=5$ unless stated otherwise. Counterpart: the MLP or, for Set-GRU, the GRU; "
+          "reshuffled counterpart: trained on the pool in a new random order in every draw.")
     write(ROBUST_ROWS, "robust_main", "tab:robust",
-          "Robustness of H1 and C1 one day ahead and the role of the features. Broader search: 21 configurations per "
+          "Robustness of the comparisons with the counterpart and with Linear one day ahead and the role of the "
+          "features. 54 stocks: a subsample of the size of the ETF universe; broader search: 21 configurations per "
           "model, three validation years, per universe; ten seeds: the main runs with five more seeds; Newey--West: the "
           "test with that long-run variance and the HLN correction; without USO and UNG (funds) or the twelve stocks "
           "with the highest total return (stocks): in-range portfolios that hold none of them; matched size: Deep Sets "
-          "against an MLP of its size and a Deep Set of the size of the MLP; per-asset model: a network of the volatility "
-          "of each asset combined with the EWMA correlation. Feature groups: Linear without the group against Linear; "
+          "against an MLP of its size and a Deep Set of the size of the MLP. Feature groups: Linear without the group against Linear; "
           "($-k$): removing the group makes Linear less accurate in $k$ comparisons.")

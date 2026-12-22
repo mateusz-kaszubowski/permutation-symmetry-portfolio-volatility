@@ -1,10 +1,10 @@
-"""Holm correction over the families of the hypotheses (after all test scripts, before the tables).
+"""Holm correction over the families of comparisons (after all test scripts, before the tables).
 
-A family holds all comparisons of one hypothesis across the horizons, the training conditions and both universes
-(ETF and stocks); the 54-stock subsample forms families of its own. Comparisons on another block of portfolios
-(larger portfolios, long-short, structured allocations, unseen assets) and on a sample without a test year are separate
-families. Rows marked as auxiliary, reference or descriptive, and the differences between training conditions (A1d, A2d,
-B1b), are reported without a verdict (p_holm = p, verdict 'descriptive').
+A family holds all comparisons of one kind (one value of the column hypothesis of a result file) across the horizons,
+the training conditions and both universes (ETF and stocks); the 54-stock subsample forms families of its own.
+Comparisons on the long-short portfolios and on a sample without a test year are separate families. Rows marked as
+auxiliary, reference or descriptive, and the differences between training conditions (labels in DESCRIPTIVE), are
+reported without a verdict (p_holm = p, verdict 'descriptive').
 
 Every hypothesis file of every universe is rewritten in place: p_holm and verdict of each row are replaced (the raw
 p-values come from the main Diebold-Mariano test of the scripts that wrote the files).
@@ -36,7 +36,7 @@ def descriptive(label):
 
 def portfolio_block(block):
     """The block of evaluation portfolios: training conditions after a comma (pool, raw inputs, ...) and the training
-    condition labels of K4 belong to the in-range block; a sample without a test year stays separate."""
+    conditions of the sort-key comparisons belong to the in-range block; a sample without a test year stays separate."""
     if not isinstance(block, str):
         return "in-range"
     if "excl." in block:
