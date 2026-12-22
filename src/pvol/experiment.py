@@ -8,11 +8,18 @@ import torch
 
 from . import baselines as bl
 from .config import RESULTS, TEST_YEARS
-from .dataset import SEQ_MARGIN, PanelGPU, make_split, origins_in_year, year_bounds
+from .dataset import SEQ_MARGIN, PanelGPU, fit_end, fit_origins, make_split, origins_in_year
 from .portfolios import load, make_eval_portfolios, save
 from .train import predict_portfolios, realized_targets, train_model
 
 TUNED_HP = RESULTS / "tuning" / "best_hp.json"
+
+
+def classical_preds_dir(h, lag=1):
+    """Folder of the classical forecasts: next to the network forecasts for the main cutoff (end of Y-1), in a folder
+    of its own for an earlier cutoff."""
+    base = RESULTS / "main" if lag == 1 else RESULTS / "main" / f"cutoff{lag}"
+    return base / f"h{h}" / "preds"
 
 
 def save_atomic(path, arr):
@@ -96,8 +103,12 @@ class Experiment:
             save_atomic(out, np.concatenate(parts).astype(np.float32))
 
     # classical benchmarks
-    def run_baselines(self, h, years=TEST_YEARS, which=("EWMA", "HAR", "GARCH", "GJR", "DCC")):
-        d = self.hdir(h)
+    def run_baselines(self, h, years=TEST_YEARS, which=("EWMA", "HAR", "GARCH", "GJR", "DCC"), lag=1):
+        """Classical forecasts with parameters estimated on the data up to the end of test year - lag."""
+        out = classical_preds_dir(h, lag)
+        out.mkdir(parents=True, exist_ok=True)
+        info = out.parent / "info"
+        info.mkdir(parents=True, exist_ok=True)
         R = self.np["R"].astype(np.float64)
         S = self.np["S_ewma"]
         dates = self.panel.dates
@@ -106,24 +117,24 @@ class Experiment:
         for y in years:
             t0 = time.time()
             t_idx = origins_in_year(dates, y, h)
-            fit_end = year_bounds(dates, y - 1)[1]
-            fit_idx = np.arange(fv + SEQ_MARGIN, fit_end - h + 1)
+            end = fit_end(dates, y, lag)
+            fit_idx = fit_origins(fv + SEQ_MARGIN, end, h)
             rps = [bl.portfolio_returns(R, p) for p in self.portfolios]
             if "EWMA" in which:
                 preds["EWMA"].append(np.column_stack([bl.ewma_forecast(S, p, t_idx) for p in self.portfolios]))
             if "HAR" in which:
                 preds["HAR"].append(np.column_stack([bl.har_forecast(rp, fit_idx, t_idx, h)[0] for rp in rps]))
             if "GARCH" in which:
-                preds["GARCH"].append(bl.run_garch_many(R, self.portfolios, fit_end, t_idx, h))
+                preds["GARCH"].append(bl.run_garch_many(R, self.portfolios, end, t_idx, h))
             if "GJR" in which:
-                preds["GJR"].append(bl.run_garch_many(R, self.portfolios, fit_end, t_idx, h, o=1))
+                preds["GJR"].append(bl.run_garch_many(R, self.portfolios, end, t_idx, h, o=1))
             if "DCC" in which:
-                dcc = bl.DCC().fit(R, fit_end)
+                dcc = bl.DCC().fit(R, end)
                 preds["DCC"].append(bl.dcc_portfolio_forecasts(dcc, self.portfolios, t_idx, h))
-                (d / "info" / f"DCC__y{y}.json").write_text(json.dumps(dict(a=dcc.a, b=dcc.b)))
+                (info / f"DCC__y{y}.json").write_text(json.dumps(dict(a=dcc.a, b=dcc.b)))
             print(f"[{self.name} h={h}] baselines year={y} {time.time() - t0:.0f}s", flush=True)
         for k, v in preds.items():
-            np.save(d / "preds" / f"{k}.npy", np.log(np.maximum(np.concatenate(v), 1e-12)).astype(np.float32))
+            np.save(out / f"{k}.npy", np.log(np.maximum(np.concatenate(v), 1e-12)).astype(np.float32))
 
 
 def load_tuned_hp():

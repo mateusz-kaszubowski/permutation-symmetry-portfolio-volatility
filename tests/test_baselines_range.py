@@ -53,3 +53,13 @@ def test_heavy_forecasts():
     assert all(np.all(out[h] > 0) for h in out)
     # multi-step forecasts move towards the unconditional level, so they vary less across origins
     assert out[22].std() < out[1].std()
+
+
+def test_heavy_estimation_and_forecast_can_run_apart(rng):
+    """The parameters estimated once give the same forecasts as the combined call (timing of the two steps)."""
+    rp = rng.standard_normal(500) * 0.01
+    rk = rp ** 2 * 0.8 + 1e-6
+    t = np.arange(420, 430)
+    params = bx.heavy_fit(rp, rk, 30, 400)
+    a, b = bx.heavy_forecasts(rp, rk, 30, 400, t, (1, 5, 22)), bx.heavy_forecasts(rp, rk, 30, 400, t, (1, 5, 22), params)
+    assert all(np.array_equal(a[h], b[h]) for h in (1, 5, 22))

@@ -26,6 +26,16 @@ def year_bounds(dates, year):
     return int(idx[0]), int(idx[-1])
 
 
+def fit_end(dates, test_year, lag=1):
+    """Last day of the estimation sample of the classical models for test_year: the end of test_year - lag."""
+    return year_bounds(dates, test_year - lag)[1]
+
+
+def fit_origins(lo, end, h):
+    """Regression origins from lo whose h-day targets end on or before the day end."""
+    return np.arange(lo, end - h + 1)
+
+
 SEQ_MARGIN = 22  # the GRU needs 22 days of node features, so every model starts 22 days after first_valid
 
 
