@@ -79,10 +79,12 @@ for u in etf stocks; do
     PVOL_UNIVERSE=$u $PY scripts/42_ablation_size.py ablation size
     PVOL_UNIVERSE=$u $PY scripts/45_ablation_size_tests.py
 done
-# Linear with raw inputs, test for superior predictive ability, Newey-West test and size of the tests
+# Linear with raw inputs, test for superior predictive ability, Newey-West test and size of the tests; every model of
+# the main design against its raw-input version
 for u in etf stocks; do
     PVOL_UNIVERSE=$u $PY scripts/50_linear_raw.py
     PVOL_UNIVERSE=$u $PY scripts/51_raw_spa_ewc.py
+    PVOL_UNIVERSE=$u $PY scripts/65_information_tests.py
 done
 # volatility targeting with costs and a leverage limit, samples of assets, positions with zero weight
 for u in etf stocks; do

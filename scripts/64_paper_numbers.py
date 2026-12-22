@@ -375,6 +375,28 @@ def group_rq2(ctx, N):
     N.count("avg.etf.decided", n_more(b3["etf"]), "none")
 
 
+def group_information(ctx, N):
+    """Every model of the main design against its raw-input version (h=5): comparisons decided in favor of the main
+    design and the range of its advantage (raw minus main) in pp of the in-range EWMA loss; XX until the tests exist."""
+    keys = ["info.decided.of", "info.gap"]
+    if not all((ctx.root(u) / "main" / "tables" / "hypotheses_information.csv").exists() for u in UNIV):
+        print("hypotheses_information.csv missing: run scripts/65_information_tests.py", file=sys.stderr)
+        for k in keys:
+            N[k] = "XX"
+        return
+    d = {u: sel(ctx.t(u, "hypotheses_information.csv"), hypothesis="information") for u in UNIV}
+    gap = {}
+    for u in UNIV:
+        ewma = sel(ctx.t(u, "losses_h5.csv"), block="in-range", model="EWMA").qlike.item()
+        gap[u] = list(-100 * d[u].mean_diff / ewma)
+    n, total = sum(n_more(d[u]) for u in UNIV), sum(len(d[u]) for u in UNIV)
+    if not 2 * n > total or any((d[u].verdict == "less accurate").any() for u in UNIV):
+        raise ValueError("the text cites the comparisons decided in favor of the main design as most of them, with none "
+                         "against it; otherwise describe the differences as descriptive evidence")
+    N.share("info.decided", n, total)
+    N["info.gap"] = fmt_range(gap["etf"] + gap["stocks"], 1)
+
+
 def group_robust(ctx, N):
     """Robustness of the one-day advantage for the stocks: 54 stocks, ten seeds, another test, tuning and sample."""
     b4 = sel(ctx.t("stocks54", "hypotheses_routes.csv"), hypothesis="B4")
@@ -422,6 +444,18 @@ def group_linear(ctx, N):
     for u in UNIV:
         N.count(f"equiv.{u}.h1.1pp", int(sel(eq[u], family="C1", h=1).equivalent_1pp.sum()), "word")
     N.count("equiv.h5.2pp", sum(int(sel(eq[u], family="C1", h=5).equivalent_2pp.sum()) for u in UNIV), "word")
+    # the Set Transformer against its version with positions, per design
+    pos = pd.concat([sel(eq[u], family="A4").assign(u=u) for u in UNIV])
+    main = pos[pos.block == "in-range, main design"]
+    pools = pos[pos.block != "in-range, main design"]
+    N.share("equiv.pos.main.1pp", int(main[main.h < 22].equivalent_1pp.sum()), int((main.h < 22).sum()))
+    N.share("equiv.pos.pools.2pp", int(pools.equivalent_2pp.sum()), len(pools))
+    N.share("equiv.pos.etf.pools.2pp", int(pools[pools.u == "etf"].equivalent_2pp.sum()), int((pools.u == "etf").sum()))
+    a4 = pd.concat([sel(ctx.t(u, "hypotheses_routes.csv"), hypothesis="A4") for u in UNIV])
+    if (a4.verdict != "indistinguishable").any():
+        raise ValueError("the text states that the Set Transformer and its version with positions are not significantly "
+                         "different in any design")
+
     N["lin.etf.h1.gap"] = fmt_range(-sel(eq["etf"], family="C1", h=1).mean_diff_pp, 1)
 
     for u in UNIV:
@@ -513,7 +547,8 @@ def group_tests(ctx, N):
         for h in (1, 5):
             N.share(f"spa.{u}.h{h}", int(beaten[u, h].sum()), len(beaten[u, h]))
             p = sel(fwd[u], h=h).p_consistent
-            N.share(f"spa.{u}.h{h}.holm", holm_rejections(p), len(p))
+            if h == 5:
+                N.share(f"spa.{u}.h{h}.holm", holm_rejections(p), len(p))
             if h == 1 and holm_rejections(p) != int(beaten[u, h].sum()):
                 raise ValueError("the text states that the Holm correction leaves the counts one day ahead unchanged")
     if beaten["etf", 1].sum() != len(beaten["etf", 1]):
@@ -524,6 +559,11 @@ def group_tests(ctx, N):
     never = [m for m in CLASSICAL if not any(sel(fwd[u], h=5, benchmark=m).p_consistent.item() < 0.05 for u in UNIV)]
     N["spa.h5.never"] = model_list(never, "or")
     N.count("spa.h22", same(int(beaten[u, 22].sum()) for u in UNIV), "none")
+    pair = sel(ctx.t("etf", "hypotheses.csv"), hypothesis="H2", h=1, block="in-range").sort_values("p")
+    N["spa.etf.h1.min.model"] = display(pair.model.iloc[0])
+    N["spa.etf.h1.min.p"], N["spa.etf.h1.next.p"] = fmt_p(pair.p.iloc[0]), fmt_p(pair.p.iloc[1])
+    if not pair.p.iloc[0] < 0.05 <= pair.p.iloc[1]:
+        raise ValueError("the text states that the one-day rejection for the funds rests mainly on one network")
     rev = pd.concat([spa[u][spa[u].direction.str.startswith("classical")] for u in UNIV])
     N["spa.reverse.min"] = fmt(rev.p_consistent.min(), 2)
 
@@ -652,7 +692,7 @@ def group_models(ctx, N):
 
 
 GROUPS = [group_sample, group_counterpart, group_overall, group_rq1, group_rq2, group_robust, group_linear,
-          group_tests, group_econ, group_other, group_discussion, group_models]
+          group_tests, group_econ, group_other, group_discussion, group_models, group_information]
 
 
 def build(ctx=None, groups=None):
