@@ -152,6 +152,14 @@ def test_sample_length_must_agree_between_universes(tmp_path):
         gen.build(_descriptives(tmp_path, (4716, 4700)), groups=[gen.group_sample])
 
 
+def test_chosen_configurations_only_of_the_tuned_models():
+    """The tuning log can hold models that best_hp.json no longer lists; only the listed ones are looked up."""
+    log = pd.DataFrame(dict(model=["MLP", "MLP", "Old", "GRU"], best_val=[1.2, 1.1, 0.9, 1.3],
+                            hp=[dict(w=1), dict(w=2), dict(w=1), dict(d=4)]))
+    chosen = gen.chosen_configs(log, {"MLP": dict(w=2), "GRU": dict(d=4)})
+    assert chosen.to_dict() == {"MLP": 1.1, "GRU": 1.3}
+
+
 def test_kurtosis_of_the_differentials(tmp_path):
     tab = tmp_path / "results" / "main" / "tables"
     tab.mkdir(parents=True)

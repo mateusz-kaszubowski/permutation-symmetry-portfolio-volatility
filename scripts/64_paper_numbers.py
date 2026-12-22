@@ -572,6 +572,13 @@ def tuning(ctx, name, u="etf"):
     return pd.DataFrame([json.loads(x) for x in lines if x.strip()])
 
 
+def chosen_configs(log, best):
+    """Validation loss of the chosen configuration of every model in `best` ({model: hp}), indexed by model; records of
+    models that `best` does not list are ignored."""
+    log = log[log.model.isin(list(best))]
+    return log[[hp == best[m] for m, hp in zip(log.model, log.hp)]].set_index("model").best_val
+
+
 def wide_logs(ctx, u):
     return {h: tuning(ctx, name, u) for h, name in ((5, "tuning_log_wide.jsonl"), (1, "tuning_log_wide_h1.jsonl"),
                                                      (22, "tuning_log_wide_h22.jsonl"))}
@@ -600,7 +607,7 @@ def group_models(ctx, N):
     N.count("hp.EQCov.layers", best["EQCov"]["n_layers"], "word")
     N["hp.EQCov.emb"] = str(best["EQCov"]["k_emb"])
     log = tuning(ctx, "tuning_log.jsonl")
-    chosen = log[[hp == best[m] for m, hp in zip(log.model, log.hp)]].set_index("model").best_val
+    chosen = chosen_configs(log, best)
     nets = chosen[["MLP", "GRU"] + SYM]
     N["tuning.val.min"], N["tuning.val.max"] = fmt(nets.min(), 3), fmt(nets.max(), 3)
     srt = log[log.model == "MLP-sorted"]
