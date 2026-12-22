@@ -20,6 +20,19 @@ def lab(m):
     return LAB.get(m, m)
 
 
+CAPTION_MAX_WORDS = 20
+
+
+def framed(env, setup, caption, label, tabular, notes):
+    """Lines of a table: a one-sentence caption above the tabular and a notes block below it, at the table width."""
+    if len(caption.split()) > CAPTION_MAX_WORDS:
+        raise ValueError(f"caption of {len(caption.split())} words: {caption}")
+    return [f"\\begin{{{env}}}[t]\\centering\\footnotesize{setup}", "\\begin{threeparttable}",
+            f"\\caption{{{caption}}}\\label{{{label}}}", *tabular,
+            "\\begin{tablenotes}[flushleft]\\footnotesize", f"\\item[]\\hspace*{{-\\labelsep}}Notes. {notes}", "\\end{tablenotes}",
+            "\\end{threeparttable}", f"\\end{{{env}}}"]
+
+
 UNIVERSES = [("ETF", ROOT / "results"), ("Stocks", ROOT / "results_stocks")]  # every table reads both universes
 # the classical models, the invariant linear model and the networks of the article
 MAIN_MODELS = CLASSICAL + ["Linear", "MLP", "MLP-sorted", "GRU", "SetTransformerPos", "DeepSets", "PENet",
@@ -78,13 +91,7 @@ def perm_table_both(exp="main"):
     models = [m for m in NEURAL + ["MLP-TTA", "GRU-TTA"]
               if any((u, m, h) in vals for u, _ in UNIVERSES for h in HORIZONS)
               and any(vals.get((u, m, h), (0, 0))[1] > 1e-4 for u, _ in UNIVERSES for h in HORIZONS)]
-    L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
-         "\\caption{Permutation consistency: range of the log-variance forecast of the same 100 ten-asset portfolios "
-         "listed in five orders, median (A) and 99th percentile (B); a range $r$ means that the largest forecast exceeds "
-         "the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts averaged over eight random orderings; ST + pos.: the Set Transformer with positions. Invariant "
-         "models (range $<10^{-6}$) are not shown.}"
-         "\\label{tab:perm}",
-         "\\begin{tabular}{lrrrrrr}\\toprule",
+    L = ["\\begin{tabular}{lrrrrrr}\\toprule",
          " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
          "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}",
          "Model & " + " & ".join(f"$h={h}$" for _ in UNIVERSES for h in HORIZONS) + "\\\\"]
@@ -93,7 +100,14 @@ def perm_table_both(exp="main"):
         for m in models:
             cells = [f"{vals[(u, m, h)][k]:.3f}" if (u, m, h) in vals else "--" for u, _ in UNIVERSES for h in HORIZONS]
             L.append(f"\\quad {'ST + pos.' if m == 'SetTransformerPos' else lab(m)} & " + " & ".join(cells) + "\\\\")
-    L += ["\\bottomrule\\end{tabular}", "\\end{table}"]
+    L += ["\\bottomrule\\end{tabular}"]
+    L = framed("table", "\\setlength{\\tabcolsep}{4pt}",
+               "Permutation consistency: range of the log-variance forecast of the same portfolio listed in five orders.",
+               "tab:perm", L,
+               "100 ten-asset portfolios, each listed in five orders. A: median of the range; B: its 99th percentile. A "
+               "range $r$ means that the largest forecast exceeds the smallest by $e^r-1$. MLP-TTA, GRU-TTA: forecasts "
+               "averaged over eight random orderings. ST + pos.: the Set Transformer with positions. Invariant models "
+               "(range $<10^{-6}$) are not shown.")
     (OUT / "perm_main.tex").write_text("\n".join(L), encoding="utf-8")
 
 
@@ -112,16 +126,7 @@ def fmt_ms(ms):
 
 def decision_table(exp="main"):
     """Main text: accuracy, volatility targeting, value-at-risk and cost of the candidate models, both universes."""
-    L = ["\\begin{table*}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
-         "\\caption{Candidate models for a risk system, in-range portfolios. QLIKE relative to EWMA; targeting: root mean "
-         "squared monthly log deviation of realized from target volatility (10\\% per year, leverage at most 2, $h=1$); "
-         "turnover: units of exposure traded per year; break-even: cost per unit traded (basis points) at which the "
-         "net Sharpe ratio equals that of EWMA (`--': below EWMA before costs); VaR: hit rate of the one-day 1\\% VaR "
-         "with filtered historical simulation (per cent); time: milliseconds per 1,000 new ten-asset portfolios (networks "
-         "and Linear on an RTX 3060 Ti GPU; the classical models on one CPU core, including the estimation that each new "
-         "portfolio needs); parameters of one network. All models are invariant "
-         "to the order of the constituents.}\\label{tab:decision}",
-         "\\begin{tabular}{lrrrrrrrrrr}\\toprule",
+    L = ["\\begin{tabular}{lrrrrrrrrrr}\\toprule",
          "Model & $h=1$ & $h=5$ & $h=22$ & Targeting & Turnover & Break-even & VaR & Time & Param. & New portfolio\\\\"]
     for u, root in UNIVERSES:
         t = root / exp / "tables"
@@ -142,7 +147,17 @@ def decision_table(exp="main"):
                 f"{int(cc.params[m]):,}" if m in cc.index and "params" in cc.columns and pd.notna(cc.params.get(m)) else "--",
                 "re-estimate" if m in REFIT else "forecast"]
             L.append(f"\\quad {lab(m)} & " + " & ".join(cells) + "\\\\")
-    L += ["\\bottomrule\\end{tabular}", "\\end{table*}"]
+    L += ["\\bottomrule\\end{tabular}"]
+    L = framed("table*", "\\setlength{\\tabcolsep}{4pt}",
+               "Candidate models for a risk system: accuracy, volatility targeting, value-at-risk and cost, in-range "
+               "portfolios.", "tab:decision", L,
+               "$h=1$, 5, 22: QLIKE relative to EWMA. Targeting: root mean squared monthly log deviation of realized from "
+               "target volatility (10\\% per year, leverage at most 2, $h=1$). Turnover: units of exposure traded per "
+               "year. Break-even: cost per unit traded (basis points) at which the net Sharpe ratio equals that of EWMA "
+               "(`--': below EWMA before costs). VaR: hit rate of the one-day 1\\% VaR with filtered historical "
+               "simulation (per cent). Time: milliseconds per 1,000 new ten-asset portfolios (networks and Linear on an "
+               "RTX 3060 Ti GPU, the classical models on one CPU core, including the estimation that each new portfolio "
+               "needs). Param.: parameters of one network. All models are invariant to the order of the constituents.")
     (OUT / "decision.tex").write_text("\n".join(L), encoding="utf-8")
 
 
