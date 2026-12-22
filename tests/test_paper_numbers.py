@@ -205,7 +205,8 @@ def test_information_numbers_wait_for_the_tests(tmp_path):
     gen.group_information(ctx, N)
     # MLP-idsort, invariant by sorting, counts in the total but not among the unconstrained networks and Linear
     assert (N["info.decided.of"], N["info.unc.decided.of"]) == ("six of the fourteen", "four of the six")
-    assert N["info.unc.gap"] == "4.0--22.3"  # MLP 0.910 - 0.851, GRU 1.101 - 0.878, Linear 0.894 - 0.854
+    # range over the decided comparisons only: MLP 0.910 - 0.851 and GRU 1.101 - 0.878, not Linear (4.0 pp)
+    assert N["info.unc.gap"] == "5.9--22.3"
     assert N["info.sym.max"] == "2.0"  # Set-GRU 0.870 - 0.850; PE-Net, the Set Transformer and Set-GRU never decided
     # the text describes the differences without a majority decided, none against the main design and none decided
     # for PE-Net, the Set Transformer or Set-GRU

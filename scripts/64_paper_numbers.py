@@ -383,8 +383,8 @@ def group_rq2(ctx, N):
 def group_information(ctx, N):
     """Every model of the main design against its raw-input version (h=5): comparisons decided in favor of the main
     design, overall and for the MLP, the GRU and Linear, and the losses with raw inputs (raw minus main, from the loss
-    ratios as printed) in pp, for those models and for PE-Net, the Set Transformer and Set-GRU; XX until the tests
-    exist."""
+    ratios as printed) in pp, over the decided comparisons of those models and over PE-Net, the Set Transformer and
+    Set-GRU; XX until the tests exist."""
     keys = ["info.decided.of", "info.unc.decided.of", "info.unc.gap", "info.sym.max"]
     if not all((ctx.root(u) / "main" / "tables" / "hypotheses_information.csv").exists() for u in UNIV):
         print("hypotheses_information.csv missing: run scripts/65_information_tests.py", file=sys.stderr)
@@ -405,7 +405,7 @@ def group_information(ctx, N):
                          "none in favor of raw inputs and none for PE-Net, the Set Transformer or Set-GRU")
     N.share("info.decided", n_more(d), len(d))
     N.share("info.unc.decided", n_more(unc), len(unc))
-    N["info.unc.gap"] = fmt_range(list(unc.loss_pp), 1)
+    N["info.unc.gap"] = fmt_range(list(unc[unc.verdict == MORE].loss_pp), 1)
     N["info.sym.max"] = fmt(sym.loss_pp.max(), 1)
 
 
@@ -635,7 +635,7 @@ def group_discussion(ctx, N):
     mlp = [float(ppd(cond[u][f"MLP-{c}"], cond[u]["MLP"])) for u in UNIV for c in ("RAW", "P50")]
     N["aids.MLP.min"], N["aids.MLP.max"] = fmt(min(mlp), 1), fmt(max(mlp), 1)
     N["aids.GRU.max"] = fmt(max(float(ppd(cond[u][f"GRU-{c}"], cond[u]["GRU"])) for u in UNIV
-                                for c in ("RAW", "P50")), 0)
+                                for c in ("RAW", "P50")), 1)
     N["aids.PENet.max"] = fmt(max(float(ppd(cond[u][f"PENet-{c}"], cond[u]["PENet"])) for u in UNIV
                                   for c in ("RAW", "P50")), 1)
     a = pd.concat([ctx.t(u, "anchor_distance.csv") for u in UNIV])
