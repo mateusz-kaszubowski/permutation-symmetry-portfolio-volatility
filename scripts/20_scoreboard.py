@@ -129,8 +129,8 @@ def write(rows, name, label, caption):
     L = ["\\begin{table}[t]\\centering\\footnotesize\\setlength{\\tabcolsep}{4pt}",
          "\\caption{" + caption + " Verdict: comparisons decided in favor of the symmetric network out of those tested; "
          "($-k$): $k$ against it; `--': not run. Effect: range of the mean QLIKE differential in pp, "
-         "negative favors the symmetric network. $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm over all "
-         "comparisons of the same kind)."
+         "negative favors the symmetric network. $p_{\\text{Holm}}$: range of the Holm-adjusted $p$-values (Holm within "
+         "the families of Section~\\ref{sec:comparisons})."
          + "}\\label{" + label + "}",
          "\\begin{tabular}{lcrrcrr}\\toprule",
          " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{{u}}}" for u, _ in UNIVERSES) + "\\\\",
@@ -159,7 +159,8 @@ if __name__ == "__main__":
     write(ROBUST_ROWS, "robust_main", "tab:robust",
           "Robustness of the comparisons with the counterpart and with Linear one day ahead and the role of the "
           "features. 54 stocks: a subsample of the size of the ETF universe; broader search: 21 configurations per "
-          "model, three validation years, per universe; ten seeds: the main runs with five more seeds; Newey--West: the "
+          "model, three validation years, per universe, against Linear with all seven networks (the five symmetric ones, "
+          "the MLP and the GRU), so that ($-k$) can count an unconstrained network; ten seeds: the main runs with five more seeds; Newey--West: the "
           "test with that long-run variance and the HLN correction; without USO and UNG (funds) or the twelve stocks "
           "with the highest total return (stocks): in-range portfolios that hold none of them; matched size: Deep Sets "
           "against an MLP of its size and a Deep Set of the size of the MLP. Feature groups: Linear without the group against Linear; "
